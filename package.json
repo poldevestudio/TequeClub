@@ -1,0 +1,14 @@
+{
+  "name": "tequeclub-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sitio web, calculador de envío por anillos y pasarela de pagos Mercado Pago Checkout Pro (Vercel Serverless) para TequeClub en Matheu, Escobar y Zona Norte.",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

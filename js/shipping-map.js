@@ -1,0 +1,678 @@
+/**
+ * ============================================================================
+ * TEQUECLUB · WIDGET DE MAPA INTERACTIVO Y CÁLCULO DE ENVÍO POR ANILLOS
+ * ============================================================================
+ * Reutilizable en tienda minorista (index.html) y portal mayorista (mayorista.html).
+ *  - Dibuja los 4 anillos concéntricos desde Matheu (sin marcar puerta exacta).
+ *  - Permite elegir localidad/country, buscar calle y altura (Photon/Nominatim OSM)
+ *    y arrastrar o tocar el mapa para afinar la ubicación exacta.
+ *  - Calcula el anillo y tarifa en vivo (y el backend revalida en /api/create-order).
+ */
+(function attachShippingMapWidget() {
+  const DEFAULT_SHIPPING_CONFIG = {
+    origin: { lat: -34.39185, lng: -58.82573, label: 'Matheu · Zona Norte' },
+    maxKm: 11.5,
+    wholesaleFreeFromDozens: 10,
+    southBoundary: [
+      [-59.05, -34.455],
+      [-58.92, -34.450],
+      [-58.87, -34.446],
+      [-58.82, -34.440],
+      [-58.79, -34.436],
+      [-58.76, -34.425],
+      [-58.73, -34.410],
+      [-58.70, -34.395],
+      [-58.65, -34.380]
+    ],
+    bounds: { south: -34.458, west: -58.96, north: -34.28, east: -58.69 },
+    rings: [
+      { id: 0, code: 'anillo-0', name: 'Anillo 0', shortLabel: 'Matheu completo, Santa Isabel, 1° de Julio y Campo Chico', minKm: 0, maxKm: 2.5, fee: 0, freeFromDozens: 1, color: '#1F8A4C', fillOpacity: 0.14 },
+      { id: 1, code: 'anillo-1', name: 'Anillo 1', shortLabel: 'Pilar del Este, Lagoon, Temaikèn, Zelaya, Highland Park y Septiembre', minKm: 2.5, maxKm: 5.0, fee: 1500, freeFromDozens: 2, color: '#D99B1E', fillOpacity: 0.11 },
+      { id: 2, code: 'anillo-2', name: 'Anillo 2', shortLabel: 'Belén de Escobar, Maq. Savio, Lagomarsino, La Aldea y entrada Maschwitz', minKm: 5.0, maxKm: 7.2, fee: 2000, freeFromDozens: 3, color: '#E06D22', fillOpacity: 0.09 },
+      { id: 3, code: 'anillo-3', name: 'Anillo 3', shortLabel: 'San Sebastián, Loma Verde, Maschwitz, Puertos, El Cazador y Palmas del Pilar', minKm: 7.2, maxKm: 11.5, fee: 3000, freeFromDozens: 4, color: '#C8431B', fillOpacity: 0.06 }
+    ],
+    presets: [
+      { id: 'matheu', label: 'Matheu', lat: -34.3830, lng: -58.8251, isCountry: false },
+      { id: 'santa-isabel', label: 'Santa Isabel / 1° de Julio', lat: -34.3965, lng: -58.8315, isCountry: false },
+      { id: 'campo-chico', label: 'Campo Chico Country Club', lat: -34.4071, lng: -58.8211, isCountry: true },
+      { id: 'pilar-del-este', label: 'Pilar del Este', lat: -34.4140, lng: -58.8550, isCountry: true },
+      { id: 'lagoon-pilar', label: 'Lagoon Pilar', lat: -34.4220, lng: -58.8510, isCountry: true },
+      { id: 'zelaya', label: 'Zelaya', lat: -34.3728, lng: -58.8700, isCountry: false },
+      { id: 'highland-park', label: 'Highland Park Country Club', lat: -34.4265, lng: -58.8035, isCountry: true },
+      { id: 'septiembre', label: 'Barrio Cerrado Septiembre', lat: -34.3640, lng: -58.7845, isCountry: true },
+      { id: 'belen-escobar', label: 'Belén de Escobar', lat: -34.3461, lng: -58.7961, isCountry: false },
+      { id: 'maquinista-savio', label: 'Maquinista Savio', lat: -34.4046, lng: -58.7695, isCountry: false },
+      { id: 'lagomarsino', label: 'Lagomarsino', lat: -34.4205, lng: -58.7745, isCountry: false },
+      { id: 'la-aldea', label: 'La Aldea Pilar', lat: -34.4368, lng: -58.8035, isCountry: false },
+      { id: 'mercado-maschwitz', label: 'Maschwitz (zona Mercado / Acceso)', lat: -34.3832, lng: -58.7497, isCountry: false },
+      { id: 'ing-maschwitz', label: 'Ing. Maschwitz (Centro / Mall)', lat: -34.3958, lng: -58.7380, isCountry: false },
+      { id: 'san-sebastian', label: 'San Sebastián', lat: -34.3490, lng: -58.8870, isCountry: true },
+      { id: 'loma-verde', label: 'Loma Verde', lat: -34.3245, lng: -58.8420, isCountry: false },
+      { id: 'puertos-del-lago', label: 'Puertos del Lago / Malba', lat: -34.3432, lng: -58.7227, isCountry: true },
+      { id: 'el-cazador', label: 'El Cazador', lat: -34.3180, lng: -58.7550, isCountry: false },
+      { id: 'palmas-del-pilar', label: 'Palmas del Pilar (lado norte RN 8)', lat: -34.4455, lng: -58.8722, isCountry: false },
+      { id: 'otro-zona-norte', label: 'Otro barrio de la zona', lat: -34.39185, lng: -58.82573, isCountry: false }
+    ]
+  };
+
+  function getMinAllowedLatAt(lng, boundary) {
+    if (!Array.isArray(boundary) || boundary.length === 0) return -90;
+    if (lng <= boundary[0][0]) return boundary[0][1];
+    if (lng >= boundary[boundary.length - 1][0]) return boundary[boundary.length - 1][1];
+    for (let i = 0; i < boundary.length - 1; i++) {
+      const [x1, y1] = boundary[i];
+      const [x2, y2] = boundary[i + 1];
+      if (lng >= x1 && lng <= x2) {
+        const t = (lng - x1) / (x2 - x1);
+        return y1 + t * (y2 - y1);
+      }
+    }
+    return boundary[boundary.length - 1][1];
+  }
+
+  /**
+   * Genera un polígono circular de radio `radiusKm` recortado limpiamente
+   * contra el límite sur/sudeste (Panamericana Ramal Pilar) para que los
+   * anillos dibujados en el mapa jamás invadan zonas sin reparto.
+   */
+  function buildClippedRingPolygon(origin, radiusKm, boundary, segments = 144) {
+    const latDegPerKm = 1 / 111.32;
+    const lngDegPerKm = 1 / (111.32 * Math.cos((origin.lat * Math.PI) / 180));
+    const points = [];
+    for (let i = 0; i < segments; i++) {
+      const angle = (i / segments) * Math.PI * 2;
+      const lng = origin.lng + Math.cos(angle) * radiusKm * lngDegPerKm;
+      const rawLat = origin.lat + Math.sin(angle) * radiusKm * latDegPerKm;
+      const minLat = getMinAllowedLatAt(lng, boundary);
+      points.push([Math.max(rawLat, minLat), lng]);
+    }
+    return points;
+  }
+
+  function haversineKm(lat1, lng1, lat2, lng2) {
+    const R = 6371.0088;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function formatARS(amount) {
+    return '$' + Number(amount || 0).toLocaleString('es-AR');
+  }
+
+  function evaluateClientShipping(cfg, { lat, lng, totalDozens, orderType, deliveryMode }) {
+    if (deliveryMode === 'retiro') {
+      return {
+        ok: true,
+        inRange: true,
+        ringId: null,
+        ringName: 'Retiro en Matheu',
+        distanceKm: 0,
+        baseFeeArs: 0,
+        feeArs: 0,
+        isFree: true,
+        freeReason: 'retiro',
+        freeFromDozens: 0,
+        missingDozensForFree: 0
+      };
+    }
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return {
+        ok: false,
+        inRange: false,
+        needsPin: true,
+        error: 'Elegí tu localidad y ubicá tu dirección en el mapa para calcular el envío.'
+      };
+    }
+
+    const rawKm = haversineKm(cfg.origin.lat, cfg.origin.lng, lat, lng);
+    const distanceKm = Math.round(rawKm * 100) / 100;
+
+    if (cfg.southBoundary && lat < getMinAllowedLatAt(lng, cfg.southBoundary)) {
+      return {
+        ok: false,
+        inRange: false,
+        excludedZone: true,
+        distanceKm,
+        maxKm: cfg.maxKm,
+        error:
+          'Esa zona queda fuera de nuestra área de reparto en moto (al sur de Panamericana Ramal Pilar). Podés elegir Retiro en Matheu sin cargo o escribirnos por WhatsApp.'
+      };
+    }
+
+    const ring = cfg.rings.find((r) => rawKm <= r.maxKm);
+
+    if (!ring) {
+      return {
+        ok: false,
+        inRange: false,
+        distanceKm,
+        maxKm: cfg.maxKm,
+        error: `Esa ubicación queda a ${distanceKm.toFixed(1)} km (fuera del radio de ${cfg.maxKm} km en moto). Podés elegir Retiro en Matheu o escribirnos por WhatsApp.`
+      };
+    }
+
+    const safeDozens = Math.max(0, Number(totalDozens) || 0);
+    const freeThreshold =
+      ring.id === 0
+        ? 1
+        : orderType === 'wholesale'
+          ? cfg.wholesaleFreeFromDozens
+          : ring.freeFromDozens;
+
+    let isFree = false;
+    if (ring.id === 0) {
+      isFree = true;
+    } else if (orderType === 'wholesale' && safeDozens >= cfg.wholesaleFreeFromDozens) {
+      isFree = true;
+    } else if (orderType !== 'wholesale' && safeDozens >= ring.freeFromDozens) {
+      isFree = true;
+    }
+
+    return {
+      ok: true,
+      inRange: true,
+      ringId: ring.id,
+      ringName: ring.name,
+      ringShortLabel: ring.shortLabel,
+      ringColor: ring.color,
+      distanceKm,
+      baseFeeArs: ring.fee,
+      feeArs: isFree ? 0 : ring.fee,
+      isFree,
+      freeFromDozens: freeThreshold,
+      missingDozensForFree: isFree ? 0 : Math.max(0, freeThreshold - safeDozens)
+    };
+  }
+
+  /**
+   * Geocodifica una dirección en Escobar/Matheu/Pilar usando Photon (OSM)
+   * con respaldo de Nominatim, acotado al bounding box de Zona Norte.
+   */
+  async function searchAddressSuggestions(query, barrioLabel, cfg) {
+    const clean = String(query || '').trim();
+    if (clean.length < 3) return [];
+
+    const b = cfg.bounds;
+    const suffix =
+      barrioLabel && !/otro barrio/i.test(barrioLabel) ? `${barrioLabel}, Buenos Aires` : 'Escobar, Buenos Aires';
+    const fullQuery = `${clean}, ${suffix}, Argentina`;
+
+    // 1. Intentar Photon (Komoot OSM - rápido y amigable con tipeos)
+    try {
+      const photonUrl =
+        `https://photon.komoot.io/api/?q=${encodeURIComponent(fullQuery)}` +
+        `&lat=${cfg.origin.lat}&lon=${cfg.origin.lng}` +
+        `&bbox=${b.west},${b.south},${b.east},${b.north}&limit=5`;
+      const res = await fetch(photonUrl, { headers: { Accept: 'application/json' } });
+      if (res.ok) {
+        const data = await res.json();
+        const features = Array.isArray(data?.features) ? data.features : [];
+        if (features.length > 0) {
+          return features.map((f) => {
+            const p = f.properties || {};
+            const street = [p.street || p.name, p.housenumber].filter(Boolean).join(' ');
+            const city = p.city || p.locality || p.district || p.county || barrioLabel || '';
+            const label = [street || p.name, city].filter(Boolean).join(', ');
+            return {
+              label: label || clean,
+              lat: Number(f.geometry.coordinates[1]),
+              lng: Number(f.geometry.coordinates[0])
+            };
+          });
+        }
+      }
+    } catch {
+      // Fallback a Nominatim
+    }
+
+    // 2. Fallback: Nominatim OSM acotado al viewbox de Zona Norte
+    try {
+      const nomUrl =
+        `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&countrycodes=ar` +
+        `&viewbox=${b.west},${b.north},${b.east},${b.south}&bounded=1&q=${encodeURIComponent(fullQuery)}`;
+      const res = await fetch(nomUrl, { headers: { Accept: 'application/json' } });
+      if (res.ok) {
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows.length > 0) {
+          return rows.map((r) => {
+            const a = r.address || {};
+            const street = [a.road || r.name, a.house_number].filter(Boolean).join(' ');
+            const city = a.suburb || a.town || a.city || a.village || barrioLabel || '';
+            return {
+              label: [street, city].filter(Boolean).join(', ') || r.display_name.split(',').slice(0, 3).join(','),
+              lat: Number(r.lat),
+              lng: Number(r.lon)
+            };
+          });
+        }
+      }
+    } catch {
+      // Sin conexión a geocoder: el cliente igual puede tocar/arrastrar en el mapa
+    }
+
+    return [];
+  }
+
+  window.createTequeShippingWidget = function createTequeShippingWidget(opts) {
+    let config = JSON.parse(JSON.stringify(opts.config || DEFAULT_SHIPPING_CONFIG));
+    const orderType = opts.orderType === 'wholesale' ? 'wholesale' : 'retail';
+
+    const barrioSelect = document.getElementById(opts.barrioSelectId);
+    const addressInput = document.getElementById(opts.addressInputId);
+    const searchBtn = document.getElementById(opts.searchBtnId);
+    const suggestionsList = document.getElementById(opts.suggestionsListId);
+    const lotField = document.getElementById(opts.lotFieldId);
+    const lotInput = document.getElementById(opts.lotInputId);
+    const mapContainer = document.getElementById(opts.mapContainerId);
+    const statusBox = document.getElementById(opts.statusBoxId);
+    const progressBanner = document.getElementById(opts.progressBannerId);
+
+    const state = {
+      deliveryMode: 'envio',
+      barrio: '',
+      address: '',
+      lot: '',
+      lat: null,
+      lng: null,
+      pinPlaced: false,
+      quote: null
+    };
+
+    let map = null;
+    let marker = null;
+    let ringLayers = [];
+    let searchTimer = null;
+
+    function populateBarrioSelect() {
+      if (!barrioSelect) return;
+      const currentVal = barrioSelect.value;
+      const optionsHtml = [
+        '<option value="">Elegí tu localidad o barrio cerrado…</option>',
+        ...config.presets.map((p) => {
+          const previewQuote = evaluateClientShipping(config, {
+            lat: p.lat,
+            lng: p.lng,
+            totalDozens: 1,
+            orderType: 'retail',
+            deliveryMode: 'envio'
+          });
+          const tag =
+            p.id === 'otro-zona-norte'
+              ? 'Ubicá el pin en el mapa'
+              : previewQuote.ok
+                ? previewQuote.feeArs === 0
+                  ? `${previewQuote.ringName} · Envío GRATIS`
+                  : `${previewQuote.ringName} · ${formatARS(previewQuote.baseFeeArs)}`
+                : 'Consultar zona';
+          return `<option value="${p.label}">${p.label} — ${tag}</option>`;
+        })
+      ].join('');
+      barrioSelect.innerHTML = optionsHtml;
+      if (currentVal) barrioSelect.value = currentVal;
+    }
+
+    function drawRingsOnMap() {
+      if (!map || !window.L) return;
+      ringLayers.forEach((layer) => map.removeLayer(layer));
+      ringLayers = [];
+
+      // Dibujar del más grande al más chico recortados contra el límite sur
+      const reversed = [...config.rings].reverse();
+      reversed.forEach((ring) => {
+        const polygonPoints = buildClippedRingPolygon(config.origin, ring.maxKm, config.southBoundary);
+        const poly = window.L.polygon(polygonPoints, {
+          color: ring.color,
+          weight: 2,
+          opacity: 0.78,
+          fillColor: ring.color,
+          fillOpacity: ring.fillOpacity,
+          interactive: false
+        }).addTo(map);
+        ringLayers.push(poly);
+      });
+    }
+
+    function ensureMapInitialized() {
+      if (map || !mapContainer || !window.L) return;
+
+      map = window.L.map(mapContainer, {
+        center: [config.origin.lat, config.origin.lng],
+        zoom: 11,
+        minZoom: 10,
+        maxZoom: 17,
+        scrollWheelZoom: false
+      });
+
+      const primaryTiles = window.L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        {
+          attribution: 'Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap',
+          maxZoom: 18
+        }
+      );
+
+      let fallbackApplied = false;
+      primaryTiles.on('tileerror', () => {
+        if (fallbackApplied || !map) return;
+        fallbackApplied = true;
+        window.L.tileLayer(
+          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+          {
+            attribution: 'Tiles &copy; Esri',
+            maxZoom: 18
+          }
+        ).addTo(map);
+      });
+
+      primaryTiles.addTo(map);
+
+      drawRingsOnMap();
+
+      // Tocar en cualquier punto del mapa coloca o mueve el pin
+      map.on('click', (e) => {
+        placePin(e.latlng.lat, e.latlng.lng, { pan: false });
+      });
+    }
+
+    function createCustomPinIcon() {
+      return window.L.divIcon({
+        className: 'tc-map-pin-wrapper',
+        html: '<div class="tc-map-pin"><span>📍</span></div>',
+        iconSize: [34, 34],
+        iconAnchor: [17, 30]
+      });
+    }
+
+    function placePin(lat, lng, { pan = true, zoom = null } = {}) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      state.lat = Math.round(lat * 1e6) / 1e6;
+      state.lng = Math.round(lng * 1e6) / 1e6;
+      state.pinPlaced = true;
+
+      ensureMapInitialized();
+      if (map && window.L) {
+        if (!marker) {
+          marker = window.L.marker([state.lat, state.lng], {
+            draggable: true,
+            icon: createCustomPinIcon()
+          }).addTo(map);
+
+          marker.on('dragend', () => {
+            const pos = marker.getLatLng();
+            state.lat = Math.round(pos.lat * 1e6) / 1e6;
+            state.lng = Math.round(pos.lng * 1e6) / 1e6;
+            recomputeQuote();
+          });
+        } else {
+          marker.setLatLng([state.lat, state.lng]);
+        }
+
+        if (pan) {
+          map.setView([state.lat, state.lng], zoom || Math.max(map.getZoom(), 13), { animate: true });
+        }
+      }
+
+      recomputeQuote();
+    }
+
+    function renderSuggestions(items) {
+      if (!suggestionsList) return;
+      if (!items || items.length === 0) {
+        suggestionsList.hidden = true;
+        suggestionsList.innerHTML = '';
+        return;
+      }
+
+      suggestionsList.innerHTML = items
+        .map(
+          (item, idx) => `
+          <li>
+            <button type="button" class="shipping-suggestion-btn" data-sugg-idx="${idx}">
+              <span class="sugg-pin" aria-hidden="true">📍</span>
+              <span>${escapeHtml(item.label)}</span>
+            </button>
+          </li>
+        `
+        )
+        .join('');
+      suggestionsList.hidden = false;
+
+      suggestionsList.querySelectorAll('.shipping-suggestion-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const picked = items[Number(btn.dataset.suggIdx)];
+          if (!picked) return;
+          if (addressInput) addressInput.value = picked.label;
+          state.address = picked.label;
+          suggestionsList.hidden = true;
+          placePin(picked.lat, picked.lng, { pan: true, zoom: 14 });
+        });
+      });
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = String(text || '');
+      return div.innerHTML;
+    }
+
+    function renderStatusUI(quote) {
+      if (statusBox) {
+        if (state.deliveryMode === 'retiro') {
+          statusBox.hidden = true;
+        } else if (!state.pinPlaced) {
+          statusBox.hidden = false;
+          statusBox.className = 'shipping-status-card is-neutral';
+          statusBox.innerHTML = `
+            <strong>📍 Ubicá tu dirección en el mapa</strong>
+            <span>Elegí tu barrio, buscá tu calle o tocá directamente tu zona en el mapa para ver tu anillo y el costo exacto de envío.</span>
+          `;
+        } else if (!quote.ok) {
+          statusBox.hidden = false;
+          statusBox.className = 'shipping-status-card is-out';
+          const outHeading = quote.excludedZone
+            ? 'Zona sin reparto en moto'
+            : `Fuera del radio de moto (${quote.distanceKm?.toFixed(1) || '>11,5'} km)`;
+          statusBox.innerHTML = `
+            <strong>${outHeading}</strong>
+            <span>${escapeHtml(quote.error)}</span>
+          `;
+        } else if (quote.isFree) {
+          statusBox.hidden = false;
+          statusBox.className = 'shipping-status-card is-free';
+          const reasonLabel =
+            quote.ringId === 0
+              ? 'Zona sin cargo en Matheu'
+              : orderType === 'wholesale'
+                ? 'Bonificado por pedido de +10 docenas'
+                : `Bonificado por llevar ${quote.freeFromDozens}+ docenas`;
+          statusBox.innerHTML = `
+            <div class="shipping-status-top">
+              <span class="ring-pill" style="background:${quote.ringColor || '#1F8A4C'}">${quote.ringName} · ${quote.distanceKm.toFixed(1)} km</span>
+              <strong class="shipping-free-tag">¡ENVÍO GRATIS!</strong>
+            </div>
+            <span>${reasonLabel}. Podés arrastrar el pin en el mapa si querés afinar la ubicación exacta.</span>
+          `;
+        } else {
+          statusBox.hidden = false;
+          statusBox.className = 'shipping-status-card is-priced';
+          statusBox.innerHTML = `
+            <div class="shipping-status-top">
+              <span class="ring-pill" style="background:${quote.ringColor || '#C8431B'}">${quote.ringName} · ${quote.distanceKm.toFixed(1)} km</span>
+              <strong class="shipping-price-tag">${formatARS(quote.feeArs)}</strong>
+            </div>
+            <span>Envío en moto desde Matheu. Arrastrá el pin en el mapa si necesitás ajustar la esquina exacta.</span>
+          `;
+        }
+      }
+
+      if (progressBanner) {
+        if (
+          state.deliveryMode === 'envio' &&
+          state.pinPlaced &&
+          quote?.ok &&
+          !quote.isFree &&
+          quote.missingDozensForFree > 0
+        ) {
+          const plural = quote.missingDozensForFree === 1 ? 'docena más' : 'docenas más';
+          progressBanner.hidden = false;
+          progressBanner.innerHTML = `🛵 ¡Sumá <strong>${quote.missingDozensForFree} ${plural}</strong> y te bonificamos el envío en <strong>${quote.ringName}</strong> (ahorrás ${formatARS(quote.baseFeeArs)})!`;
+        } else {
+          progressBanner.hidden = true;
+          progressBanner.innerHTML = '';
+        }
+      }
+    }
+
+    function recomputeQuote() {
+      const totalDozens = typeof opts.getTotalDozens === 'function' ? opts.getTotalDozens() : 0;
+      const quote = evaluateClientShipping(config, {
+        lat: state.lat,
+        lng: state.lng,
+        totalDozens,
+        orderType,
+        deliveryMode: state.deliveryMode
+      });
+      state.quote = quote;
+      renderStatusUI(quote);
+      if (typeof opts.onQuoteChange === 'function') {
+        opts.onQuoteChange({ ...state, quote });
+      }
+      return quote;
+    }
+
+    async function runAddressSearch() {
+      const q = (addressInput?.value || '').trim();
+      state.address = q;
+      if (q.length < 3) {
+        renderSuggestions([]);
+        return;
+      }
+      if (searchBtn) {
+        searchBtn.disabled = true;
+        searchBtn.textContent = 'Buscando…';
+      }
+      try {
+        const results = await searchAddressSuggestions(q, state.barrio, config);
+        if (results.length > 0) {
+          renderSuggestions(results);
+          // Posicionar automáticamente en el primer resultado para feedback inmediato
+          placePin(results[0].lat, results[0].lng, { pan: true, zoom: 14 });
+        } else {
+          renderSuggestions([]);
+          if (statusBox) {
+            statusBox.hidden = false;
+            statusBox.className = 'shipping-status-card is-neutral';
+            statusBox.innerHTML = `
+              <strong>No encontramos esa altura exacta en el mapa</strong>
+              <span>Tocá directamente tu cuadra o entrada del barrio en el mapa de abajo para fijar el pin y calcular el envío.</span>
+            `;
+          }
+        }
+      } finally {
+        if (searchBtn) {
+          searchBtn.disabled = false;
+          searchBtn.textContent = 'Ubicar';
+        }
+      }
+    }
+
+    if (barrioSelect) {
+      barrioSelect.addEventListener('change', () => {
+        state.barrio = barrioSelect.value;
+        const preset = config.presets.find((p) => p.label === state.barrio);
+        if (lotField) {
+          lotField.classList.toggle('is-highlighted', Boolean(preset?.isCountry));
+        }
+        if (preset) {
+          placePin(preset.lat, preset.lng, { pan: true, zoom: preset.id === 'otro-zona-norte' ? 11 : 13 });
+        } else {
+          recomputeQuote();
+        }
+      });
+    }
+
+    if (addressInput) {
+      addressInput.addEventListener('input', () => {
+        state.address = addressInput.value.trim();
+        clearTimeout(searchTimer);
+        if (state.address.length >= 5) {
+          searchTimer = setTimeout(async () => {
+            const results = await searchAddressSuggestions(state.address, state.barrio, config);
+            renderSuggestions(results);
+          }, 550);
+        } else {
+          renderSuggestions([]);
+        }
+      });
+
+      addressInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          runAddressSearch();
+        }
+      });
+    }
+
+    if (searchBtn) {
+      searchBtn.addEventListener('click', runAddressSearch);
+    }
+
+    if (lotInput) {
+      lotInput.addEventListener('input', () => {
+        state.lot = lotInput.value.trim();
+      });
+    }
+
+    // Inicialización
+    populateBarrioSelect();
+    ensureMapInitialized();
+    recomputeQuote();
+
+    return {
+      updateConfig(nextConfig) {
+        if (!nextConfig) return;
+        config = nextConfig;
+        populateBarrioSelect();
+        drawRingsOnMap();
+        recomputeQuote();
+      },
+      setDeliveryMode(mode) {
+        state.deliveryMode = mode === 'retiro' ? 'retiro' : 'envio';
+        if (state.deliveryMode === 'envio') {
+          setTimeout(() => {
+            ensureMapInitialized();
+            if (map) map.invalidateSize();
+          }, 60);
+        }
+        recomputeQuote();
+      },
+      setBarrioFromExternal(barrioLabel) {
+        if (!barrioLabel) return;
+        state.barrio = barrioLabel;
+        if (barrioSelect) barrioSelect.value = barrioLabel;
+        const preset = config.presets.find((p) => p.label === barrioLabel);
+        if (preset && !state.pinPlaced) {
+          placePin(preset.lat, preset.lng, { pan: true, zoom: 13 });
+        }
+      },
+      refresh() {
+        if (map) map.invalidateSize();
+        return recomputeQuote();
+      },
+      getState() {
+        return {
+          ...state,
+          address: (addressInput?.value || state.address || '').trim(),
+          lot: (lotInput?.value || state.lot || '').trim(),
+          barrio: (barrioSelect?.value || state.barrio || '').trim()
+        };
+      }
+    };
+  };
+})();

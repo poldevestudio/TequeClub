@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Venta Mayorista (+10 docenas) · TequeClub</title>
+  <meta name="description" content="Portal mayorista TequeClub para bares, canchas de pádel y fútbol 5, proveedurías, almacenes y eventos en Zona Norte desde 10 docenas. Envío sin cargo.">
+  <meta name="theme-color" content="#0B0B0B">
+  <link rel="icon" type="image/png" href="images/logo-tequeclub.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Mulish:wght@400;600;700;800&family=Pacifico&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <header class="site-navbar is-solid">
+    <div class="container navbar-inner">
+      <a href="index.html" class="brand-script-logo" aria-label="TequeClub Inicio">
+        <span class="brand-script-text">TequeClub</span>
+        <span class="brand-script-sub">Mayorista</span>
+      </a>
+
+      <div class="navbar-right">
+        <a href="pedir.html" class="btn-order-green">Pedí</a>
+
+        <nav class="nav-red-bar" aria-label="Navegación principal">
+          <a href="index.html">Inicio</a>
+          <a href="mayorista.html" class="is-active">Mayorista</a>
+          <a href="nosotros.html">Nosotros</a>
+        </nav>
+
+        <button type="button" class="nav-toggle" id="navToggle" aria-label="Abrir menú" aria-expanded="false" aria-controls="mobileDrawer">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
+    <div class="mobile-drawer-panel">
+      <div class="mobile-drawer-head">
+        <span class="brand-script-text" style="font-size:1.6rem;">TequeClub</span>
+        <button type="button" class="drawer-close" id="drawerClose" aria-label="Cerrar menú">&times;</button>
+      </div>
+      <nav class="mobile-nav">
+        <a href="index.html">Inicio</a>
+        <a href="pedir.html">Hacé tu pedido</a>
+        <a href="mayorista.html" class="is-active">Mayorista</a>
+        <a href="nosotros.html">Nosotros</a>
+      </nav>
+      <div>
+        <a href="pedir.html" class="btn btn-green btn-block">Tienda minorista</a>
+      </div>
+    </div>
+  </div>
+
+  <section class="inner-banner">
+    <div class="container">
+      <h1>PORTAL MAYORISTA (+10 DOCENAS)</h1>
+      <p>Abastecemos bares, canchas de pádel y fútbol 5, proveedurías, almacenes y eventos en Zona Norte desde <strong>10 docenas (120 u.) con envío sin cargo</strong> en toda nuestra zona.</p>
+    </div>
+  </section>
+
+  <main>
+    <section style="padding: 40px 0 24px;" id="registro">
+      <div class="container">
+        <div class="b2b-gate-card" id="wholesaleGateCard">
+          <div class="b2b-gate-head">
+            <span class="b2b-step-pill">Paso 1 de 2 · Registro comercial</span>
+            <h2>COMPLETÁ LOS DATOS DE TU COMERCIO PARA VER PRECIOS</h2>
+            <p>Te habilitamos al instante la lista mayorista desde 10 docenas y el carrito con mapa de entrega.</p>
+          </div>
+
+          <form class="b2b-form" id="wholesaleGateForm" novalidate>
+            <div class="b2b-form-grid">
+              <div class="form-field">
+                <label for="wFirstName" class="field-label">Nombre *</label>
+                <input type="text" id="wFirstName" name="firstName" class="field-input" placeholder="Ej: Martín" autocomplete="given-name" maxlength="60" required>
+              </div>
+              <div class="form-field">
+                <label for="wLastName" class="field-label">Apellido *</label>
+                <input type="text" id="wLastName" name="lastName" class="field-input" placeholder="Ej: González" autocomplete="family-name" maxlength="60" required>
+              </div>
+              <div class="form-field">
+                <label for="wBusinessName" class="field-label">Nombre del comercio / club / evento *</label>
+                <input type="text" id="wBusinessName" name="businessName" class="field-input" placeholder="Ej: Pádel Club Escobar" autocomplete="organization" maxlength="100" required>
+              </div>
+              <div class="form-field">
+                <label for="wBusinessType" class="field-label">Rubro *</label>
+                <select id="wBusinessType" name="businessType" class="field-input" required>
+                  <option value="">Elegí un rubro...</option>
+                  <option value="Cervecería / Bar / Restó">Cervecería / Bar / Restó</option>
+                  <option value="Cancha de Pádel / Fútbol 5">Cancha de Pádel / Fútbol 5</option>
+                  <option value="Almacén / Proveeduría de Country">Almacén / Proveeduría de Country</option>
+                  <option value="Tienda de congelados / Dietética">Tienda de congelados / Dietética</option>
+                  <option value="Salón de fiestas / Quinta / Catering">Salón de fiestas / Quinta / Catering</option>
+                  <option value="Kiosco / Cafetería / Otro comercio">Kiosco / Cafetería / Otro comercio</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="wPhone" class="field-label">WhatsApp comercial *</label>
+                <input type="tel" id="wPhone" name="phone" class="field-input" placeholder="Ej: 11 5555-5555" autocomplete="tel" maxlength="25" required>
+              </div>
+              <div class="form-field">
+                <label for="wEmail" class="field-label">Email *</label>
+                <input type="email" id="wEmail" name="email" class="field-input" placeholder="Ej: compras@tucomercio.com.ar" autocomplete="email" maxlength="120" required>
+              </div>
+              <div class="form-field">
+                <label for="wBarrio" class="field-label">Localidad / Barrio *</label>
+                <select id="wBarrio" name="barrio" class="field-input" required>
+                  <option value="">Elegí la localidad...</option>
+                  <option value="Matheu">Matheu</option>
+                  <option value="Santa Isabel / 1° de Julio">Santa Isabel / 1° de Julio</option>
+                  <option value="Campo Chico Country Club">Campo Chico Country Club</option>
+                  <option value="Pilar del Este">Pilar del Este</option>
+                  <option value="Lagoon Pilar">Lagoon Pilar</option>
+                  <option value="Zelaya">Zelaya</option>
+                  <option value="Highland Park Country Club">Highland Park Country Club</option>
+                  <option value="Barrio Cerrado Septiembre">Barrio Cerrado Septiembre</option>
+                  <option value="Belén de Escobar">Belén de Escobar</option>
+                  <option value="Maquinista Savio">Maquinista Savio</option>
+                  <option value="Lagomarsino">Lagomarsino</option>
+                  <option value="La Aldea Pilar">La Aldea Pilar</option>
+                  <option value="Maschwitz (zona Mercado / Acceso)">Maschwitz (zona Mercado / Acceso)</option>
+                  <option value="Ing. Maschwitz (Centro / Mall)">Ing. Maschwitz (Centro / Mall)</option>
+                  <option value="San Sebastián">San Sebastián</option>
+                  <option value="Loma Verde">Loma Verde</option>
+                  <option value="Puertos del Lago / Malba">Puertos del Lago / Malba</option>
+                  <option value="El Cazador">El Cazador</option>
+                  <option value="Palmas del Pilar (lado norte RN 8)">Palmas del Pilar (lado norte RN 8)</option>
+                  <option value="Otro barrio de la zona">Otro barrio de la zona</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="wCuit" class="field-label">CUIT / CUIL <span class="label-opt">(opcional)</span></label>
+                <input type="text" id="wCuit" name="cuit" class="field-input" placeholder="Ej: 30-71234567-8" maxlength="20">
+              </div>
+              <div class="form-field b2b-field-full">
+                <label for="wSocial" class="field-label">Instagram o dirección del local <span class="label-opt">(opcional)</span></label>
+                <input type="text" id="wSocial" name="socialOrAddress" class="field-input" placeholder="Ej: @tucomercio · Ruta 25 km 4" maxlength="140">
+              </div>
+            </div>
+
+            <div class="order-feedback" id="gateFeedback" role="alert" hidden style="margin-top:14px;"></div>
+
+            <div class="b2b-gate-foot">
+              <button type="submit" class="btn btn-blue btn-lg" id="unlockWholesaleBtn">
+                <span id="unlockWholesaleLabel">Ver precios mayoristas y habilitar carrito</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="verified-business-bar" id="verifiedBusinessBar" hidden>
+          <div>
+            <span class="verified-kicker">✓ Comercio registrado · Lista mayorista habilitada</span>
+            <strong id="verifiedBusinessTitle">—</strong>
+            <span id="verifiedBusinessMeta" class="verified-meta">—</span>
+          </div>
+          <button type="button" class="btn btn-outline-white btn-sm" id="editBusinessBtn">Editar datos</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="packs-section" id="wholesaleStore" hidden style="padding-top:10px;">
+      <div class="container">
+        <div class="packs-layout">
+          <div class="packs-column">
+            <div class="catalog-section-label">
+              <h2>CAJAS MAYORISTAS (+10 DOCENAS)</h2>
+              <span>Envío gratis en toda la zona</span>
+            </div>
+            <div class="packs-grid" id="wholesalePacksGrid" aria-live="polite"></div>
+          </div>
+
+          <aside class="order-builder" aria-label="Resumen de pedido mayorista">
+            <div class="order-builder-head">
+              <div class="order-head-title">
+                <h3>PEDIDO MAYORISTA</h3>
+              </div>
+              <span class="order-yield-tag" id="wOrderYieldTag">0 doc.</span>
+            </div>
+
+            <div class="order-items-box">
+              <div class="order-empty" id="wOrderEmptyState">
+                <p>Todavía no sumaste ninguna caja</p>
+                <span>Mínimo mayorista: 10 docenas (120 tequeños).</span>
+              </div>
+              <ul class="order-items-list" id="wOrderItemsList" hidden></ul>
+            </div>
+
+            <div class="order-form">
+              <div class="form-field">
+                <label class="field-label">Modalidad de entrega</label>
+                <div class="segmented-control" role="radiogroup" aria-label="Modalidad de entrega mayorista">
+                  <button type="button" class="seg-btn is-active" data-w-delivery="envio" aria-checked="true" role="radio">Envío en moto</button>
+                  <button type="button" class="seg-btn" data-w-delivery="retiro" aria-checked="false" role="radio">Retiro en Matheu</button>
+                </div>
+              </div>
+
+              <div class="shipping-map-block" id="wShippingMapBlock">
+                <div class="form-field">
+                  <label for="wShipBarrioSelect" class="field-label">Localidad de entrega *</label>
+                  <select id="wShipBarrioSelect" class="field-input"></select>
+                </div>
+                <div class="form-field">
+                  <label for="wAddressInput" class="field-label">Dirección del comercio *</label>
+                  <div class="shipping-search-row">
+                    <input type="text" id="wAddressInput" class="field-input" placeholder="Calle y altura del local..." maxlength="160">
+                    <button type="button" class="shipping-search-btn" id="wAddressSearchBtn">Ubicar</button>
+                  </div>
+                  <ul class="shipping-suggestions" id="wAddressSuggestions" hidden></ul>
+                </div>
+                <div class="form-field" id="wLotField">
+                  <label for="wLotInput" class="field-label">Local / Lote / Referencia <span class="label-opt">(opcional)</span></label>
+                  <input type="text" id="wLotInput" class="field-input" placeholder="Ej: Paseo Mendoza, Local 12" maxlength="80">
+                </div>
+
+                <div id="wDeliveryMap" class="shipping-map-canvas" aria-label="Mapa de cobertura mayorista"></div>
+                <div id="wShippingStatusBox" class="shipping-status-card is-neutral"></div>
+                <div id="wShippingProgressBanner" class="shipping-progress-banner" hidden></div>
+              </div>
+
+              <div class="form-field">
+                <label for="wOrderNote" class="field-label">Sabores / Horarios de recepción <span class="label-opt">(opcional)</span></label>
+                <input type="text" id="wOrderNote" class="field-input" placeholder="Ej: 6 doc. queso + 4 doc. JyQ · 10 a 16 hs" maxlength="220">
+              </div>
+            </div>
+
+            <div class="order-summary-foot">
+              <div class="order-breakdown-list">
+                <div class="order-breakdown-row">
+                  <span>Subtotal mayorista</span>
+                  <strong id="wOrderSubtotalPrice">$0</strong>
+                </div>
+                <div class="order-breakdown-row">
+                  <span id="wOrderShippingLabel">Envío en moto</span>
+                  <strong id="wOrderShippingPrice">A calcular en mapa</strong>
+                </div>
+              </div>
+              <div class="order-total-row">
+                <span>TOTAL</span>
+                <strong id="wOrderTotalPrice">$0</strong>
+              </div>
+              <p class="order-disclaimer">
+                Llevando <strong>10 docenas o más</strong>, el envío es <strong>GRATIS</strong> en los 4 anillos. Pagás por Mercado Pago y coordinamos por WhatsApp.
+              </p>
+              <div class="order-feedback" id="wOrderFeedback" role="alert" hidden></div>
+              <button type="button" class="btn btn-green btn-block btn-lg" id="wCheckoutBtn">
+                <span id="wCheckoutBtnLabel">Pagar pedido mayorista</span>
+              </button>
+              <button type="button" class="btn-clear-order" id="wClearOrderBtn" hidden>Vaciar pedido</button>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer-black">
+    <div class="container">
+      <div class="footer-bottom-bar" style="padding-top:0;">
+        <span class="brand-script-text" style="font-size:1.5rem;">TequeClub</span>
+        <span>Mayorista Zona Norte · © <span id="currentYear">2026</span></span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="js/shipping-map.js"></script>
+  <script src="js/mayorista.js"></script>
+  <script>
+    (function () {
+      const toggle = document.getElementById('navToggle');
+      const drawer = document.getElementById('mobileDrawer');
+      const close = document.getElementById('drawerClose');
+      const setOpen = (open) => {
+        if (!drawer || !toggle) return;
+        drawer.classList.toggle('is-open', open);
+        drawer.setAttribute('aria-hidden', String(!open));
+        toggle.setAttribute('aria-expanded', String(open));
+        document.body.style.overflow = open ? 'hidden' : '';
+      };
+      if (toggle) toggle.addEventListener('click', () => setOpen(true));
+      if (close) close.addEventListener('click', () => setOpen(false));
+      if (drawer) drawer.addEventListener('click', (e) => { if (e.target === drawer) setOpen(false); });
+    })();
+  </script>
+</body>
+</html>

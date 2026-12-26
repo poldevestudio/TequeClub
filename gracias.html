@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Estado de tu pedido · TequeClub</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0B0B0B">
+  <link rel="icon" type="image/png" href="images/logo-tequeclub.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Mulish:wght@400;600;700;800&family=Pacifico&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <header class="site-navbar is-solid">
+    <div class="container navbar-inner">
+      <a href="index.html" class="brand-script-logo" aria-label="TequeClub Inicio">
+        <span class="brand-script-text">TequeClub</span>
+      </a>
+      <a href="pedir.html" class="btn btn-outline-white btn-sm">Volver a la tienda</a>
+    </div>
+  </header>
+
+  <main class="gracias-main">
+    <div class="container">
+      <section class="status-card" id="statusCard" aria-live="polite">
+        <div class="status-icon-wrap is-loading" id="statusIconWrap" aria-hidden="true">
+          <span class="status-spinner"></span>
+        </div>
+
+        <span class="b2b-step-pill" id="statusKicker">Verificando operación</span>
+        <h1 class="status-title" id="statusTitle">ESTAMOS CONFIRMANDO TU PAGO…</h1>
+        <p class="status-message" id="statusMessage">
+          Aguardá unos segundos mientras Mercado Pago nos confirma la acreditación de forma segura.
+        </p>
+
+        <div class="sim-banner" id="simBanner" hidden>
+          <span class="sim-kicker">Modo prueba local (sin credenciales de Mercado Pago)</span>
+          <p>Simulá la respuesta del webhook del servidor para probar el flujo completo:</p>
+          <div class="sim-actions">
+            <button type="button" class="btn btn-green btn-sm" data-sim="paid">Simular pago aprobado</button>
+            <button type="button" class="btn btn-outline-white btn-sm" data-sim="pending_payment">Simular pendiente</button>
+            <button type="button" class="btn btn-outline-white btn-sm" data-sim="rejected">Simular rechazado</button>
+          </div>
+        </div>
+
+        <div class="receipt-box" id="receiptBox" hidden>
+          <div class="receipt-head">
+            <div>
+              <span class="receipt-label">Código de pedido</span>
+              <strong id="receiptOrderId">—</strong>
+            </div>
+            <span class="receipt-pill" id="receiptStatusPill">Pendiente</span>
+          </div>
+
+          <ul class="receipt-items" id="receiptItems"></ul>
+          <div class="receipt-meta" id="receiptMeta"></div>
+
+          <div class="order-breakdown-list" style="margin-top:12px">
+            <div class="order-breakdown-row">
+              <span>Subtotal productos</span>
+              <strong id="receiptSubtotal">$0</strong>
+            </div>
+            <div class="order-breakdown-row">
+              <span id="receiptShippingLabel">Envío</span>
+              <strong id="receiptShipping">$0</strong>
+            </div>
+          </div>
+
+          <div class="receipt-total-row">
+            <span>TOTAL ABONADO</span>
+            <strong id="receiptTotal">$0</strong>
+          </div>
+        </div>
+
+        <div class="status-actions" id="statusActions">
+          <a href="#" class="btn btn-green btn-lg btn-block" id="verifiedWhatsappBtn" target="_blank" rel="noopener noreferrer" hidden>
+            <span>Coordinar entrega por WhatsApp</span>
+          </a>
+
+          <button type="button" class="btn btn-black btn-block" id="recheckBtn" hidden>
+            Volver a verificar pago
+          </button>
+
+          <a href="pedir.html" class="btn btn-outline-dark btn-block" id="backToShopBtn" hidden>
+            Volver a la tienda
+          </a>
+        </div>
+
+        <p class="status-backup-note" id="backupNote" hidden>
+          También recibimos automáticamente tu pedido pago y tu ubicación en nuestro sistema para coordinar la moto.
+        </p>
+      </section>
+    </div>
+  </main>
+
+  <script src="js/gracias.js"></script>
+</body>
+</html>

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hacé tu pedido · TequeClub</title>
+  <meta name="description" content="Pedí tequeños congelados de queso y jamón y queso + dips de cheddar, morrón y apio. Calculá tu envío en moto en el mapa y pagá con Mercado Pago.">
+  <meta name="theme-color" content="#0B0B0B">
+  <link rel="icon" type="image/png" href="images/logo-tequeclub.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Mulish:wght@400;600;700;800&family=Pacifico&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- Header Sólido Negro -->
+  <header class="site-navbar is-solid">
+    <div class="container navbar-inner">
+      <a href="index.html" class="brand-script-logo" aria-label="TequeClub Inicio">
+        <span class="brand-script-text">TequeClub</span>
+        <span class="brand-script-sub">Zona Norte</span>
+      </a>
+
+      <div class="navbar-right">
+        <a href="#orderBuilder" class="btn-order-green">
+          <span>Mi pedido</span>
+          <span class="cart-count-badge" id="headerCartCount" hidden>0</span>
+        </a>
+
+        <nav class="nav-red-bar" aria-label="Navegación principal">
+          <a href="index.html">Inicio</a>
+          <a href="mayorista.html">Mayorista</a>
+          <a href="nosotros.html">Nosotros</a>
+        </nav>
+
+        <button type="button" class="nav-toggle" id="navToggle" aria-label="Abrir menú" aria-expanded="false" aria-controls="mobileDrawer">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
+    <div class="mobile-drawer-panel">
+      <div class="mobile-drawer-head">
+        <span class="brand-script-text" style="font-size:1.6rem;">TequeClub</span>
+        <button type="button" class="drawer-close" id="drawerClose" aria-label="Cerrar menú">&times;</button>
+      </div>
+      <nav class="mobile-nav">
+        <a href="index.html">Inicio</a>
+        <a href="pedir.html" class="is-active">Hacé tu pedido</a>
+        <a href="mayorista.html">Mayorista</a>
+        <a href="nosotros.html">Nosotros</a>
+      </nav>
+      <div>
+        <a href="#orderBuilder" class="btn btn-green btn-block mobile-nav-link">Ir a mi pedido</a>
+      </div>
+    </div>
+  </div>
+
+  <section class="inner-banner">
+    <div class="container">
+      <h1>HACÉ TU PEDIDO</h1>
+      <p>Elegí tus packs congelados de Queso o Jamón y Queso, sumá salsas y ubicá tu dirección en el mapa para calcular tu envío en moto al instante.</p>
+    </div>
+  </section>
+
+  <main class="packs-section" id="packs">
+    <div class="container">
+      <div class="packs-layout">
+        <div class="packs-column">
+          <div class="catalog-section-label">
+            <h2>TEQUEÑOS CONGELADOS</h2>
+            <span>Queso · Jamón y Queso</span>
+          </div>
+          <div class="packs-grid" id="packsGrid" aria-live="polite"></div>
+
+          <div class="sauces-subsection">
+            <div class="catalog-section-label">
+              <h2>DIPS ADICIONALES (90 G)</h2>
+              <span>Sumalos a cualquier pack</span>
+            </div>
+            <div class="sauces-grid" id="saucesGrid" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <aside class="order-builder" id="orderBuilder" aria-label="Resumen de tu pedido">
+          <div class="order-builder-head">
+            <div class="order-head-title">
+              <h3>TU PEDIDO</h3>
+            </div>
+            <span class="order-yield-tag" id="orderYieldTag">0 tequeños</span>
+          </div>
+
+          <div class="order-items-box" id="orderItemsBox">
+            <div class="order-empty" id="orderEmptyState">
+              <p>Todavía no agregaste productos</p>
+              <span>Tocá <strong>+</strong> en los packs y salsas para armar tu pedido.</span>
+            </div>
+            <ul class="order-items-list" id="orderItemsList" hidden></ul>
+          </div>
+
+          <div class="order-form">
+            <div class="form-field">
+              <label class="field-label">Modalidad de entrega</label>
+              <div class="segmented-control" role="radiogroup" aria-label="Modalidad de entrega">
+                <button type="button" class="seg-btn is-active" data-delivery="envio" aria-checked="true" role="radio">Envío en moto</button>
+                <button type="button" class="seg-btn" data-delivery="retiro" aria-checked="false" role="radio">Retiro en Matheu</button>
+              </div>
+            </div>
+
+            <div class="shipping-map-block" id="shippingMapBlock">
+              <div class="form-field">
+                <label for="barrioSelect" class="field-label">Localidad o barrio cerrado *</label>
+                <select id="barrioSelect" class="field-input"></select>
+              </div>
+
+              <div class="form-field">
+                <label for="addressInput" class="field-label">Calle y altura (o nombre del barrio) *</label>
+                <div class="shipping-search-row">
+                  <input type="text" id="addressInput" class="field-input" placeholder="Ej: Av. Tapia de Cruz 650" autocomplete="street-address" maxlength="160">
+                  <button type="button" class="shipping-search-btn" id="addressSearchBtn">Ubicar</button>
+                </div>
+                <ul class="shipping-suggestions" id="addressSuggestions" hidden></ul>
+              </div>
+
+              <div class="form-field" id="lotField">
+                <label for="lotInput" class="field-label">Lote / Barrio cerrado / Piso <span class="label-opt">(opcional)</span></label>
+                <input type="text" id="lotInput" class="field-input" placeholder="Ej: Área 4, Lote 120 · portón negro" maxlength="80">
+              </div>
+
+              <div id="deliveryMap" class="shipping-map-canvas" aria-label="Mapa de anillos de envío desde Matheu"></div>
+
+              <div class="shipping-rings-legend" aria-label="Referencias de anillos">
+                <span class="ring-legend-chip"><i class="ring-dot" style="background:#1F8A4C"></i>A0 Gratis</span>
+                <span class="ring-legend-chip"><i class="ring-dot" style="background:#D99B1E"></i>A1 $1.500 (2+)</span>
+                <span class="ring-legend-chip"><i class="ring-dot" style="background:#E06D22"></i>A2 $2.000 (3+)</span>
+                <span class="ring-legend-chip"><i class="ring-dot" style="background:#C8431B"></i>A3 $3.000 (4+)</span>
+              </div>
+
+              <div id="shippingStatusBox" class="shipping-status-card is-neutral"></div>
+              <div id="shippingProgressBanner" class="shipping-progress-banner" hidden></div>
+            </div>
+
+            <div class="customer-fields-row">
+              <div class="form-field">
+                <label for="customerName" class="field-label">Tu nombre *</label>
+                <input type="text" id="customerName" class="field-input" placeholder="Ej: Matías" autocomplete="name" maxlength="80">
+              </div>
+              <div class="form-field">
+                <label for="customerPhone" class="field-label">Tu WhatsApp *</label>
+                <input type="tel" id="customerPhone" class="field-input" placeholder="Ej: 11 5555-5555" autocomplete="tel" maxlength="25">
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label for="orderNote" class="field-label">Sabores del combo o aclaración <span class="label-opt">(opcional)</span></label>
+              <input type="text" id="orderNote" class="field-input" placeholder="Ej: 1 docena queso + 1 JyQ · viernes tarde" maxlength="220">
+            </div>
+          </div>
+
+          <div class="order-summary-foot">
+            <div class="order-breakdown-list">
+              <div class="order-breakdown-row">
+                <span>Subtotal productos</span>
+                <strong id="orderSubtotalPrice">$0</strong>
+              </div>
+              <div class="order-breakdown-row">
+                <span id="orderShippingLabel">Envío en moto</span>
+                <strong id="orderShippingPrice">A calcular en mapa</strong>
+              </div>
+            </div>
+            <div class="order-total-row">
+              <span>TOTAL</span>
+              <strong id="orderTotalPrice">$0</strong>
+            </div>
+            <p class="order-disclaimer">
+              Pagás todo junto con <strong>Mercado Pago</strong>. Al acreditarse, se habilita WhatsApp con tu comprobante y tu ubicación exacta.
+            </p>
+            <div class="order-feedback" id="orderFeedback" role="alert" hidden></div>
+            <button type="button" class="btn btn-green btn-block btn-lg" id="checkoutBtn">
+              <span id="checkoutBtnLabel">Pagar y confirmar pedido</span>
+            </button>
+            <button type="button" class="btn-clear-order" id="clearOrderBtn" hidden>Vaciar pedido</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer-black">
+    <div class="container">
+      <div class="footer-bottom-bar" style="padding-top:0;">
+        <span class="brand-script-text" style="font-size:1.5rem;">TequeClub</span>
+        <span>Matheu, Escobar y Zona Norte · © <span id="currentYear">2026</span></span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="js/shipping-map.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

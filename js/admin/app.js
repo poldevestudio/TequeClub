@@ -1,0 +1,549 @@
+/**
+ * ============================================================================
+ * TEQUECLUB · CONTROLADOR PRINCIPAL DEL PANEL ADMIN (js/admin/app.js)
+ * ============================================================================
+ * Coordina sesión, carga de datos, filtros por pestaña, búsqueda, exportación
+ * a Excel (CSV) y guardado de seguimiento en Supabase.
+ */
+import {
+  fetchDashboardData,
+  fetchSessionStatus,
+  loginAdmin,
+  logoutAdmin,
+  updateAdminRecord
+} from './api.js';
+import { exportTabToCsv } from './csv.js';
+import {
+  buildCompletedOrderWaUrl,
+  buildRetailLeadWaUrl,
+  buildWholesaleLeadWaUrl,
+  formatDateTimeAR,
+  getFullName
+} from './formatters.js';
+import {
+  getFilterConfigsForTab,
+  renderCompletedOrdersTab,
+  renderDetailModalBody,
+  renderKpis,
+  renderRetailLeadsTab,
+  renderTabIntro,
+  renderWholesaleLeadsTab
+} from './render.js';
+
+const state = {
+  activeTab: 'retail_leads', // 'retail_leads' | 'wholesale_leads' | 'completed_orders'
+  searchQuery: '',
+  primaryFilter: 'all',
+  secondaryFilter: 'all',
+  dashboard: {
+    summary: {},
+    retailLeads: [],
+    wholesaleLeads: [],
+    completedOrders: [],
+    meta: { crmColumnsReady: true, generatedAt: null }
+  },
+  selectedRecord: null // { kind: 'retail_lead' | 'wholesale_lead' | 'completed_order', entity, id }
+};
+
+/* --- Referencias al DOM --- */
+const dom = {
+  loginView: document.getElementById('loginView'),
+  dashboardView: document.getElementById('dashboardView'),
+  loginForm: document.getElementById('loginForm'),
+  loginUsernameField: document.getElementById('loginUsernameField'),
+  loginUsername: document.getElementById('loginUsername'),
+  loginPassword: document.getElementById('loginPassword'),
+  togglePasswordBtn: document.getElementById('togglePasswordBtn'),
+  loginError: document.getElementById('loginError'),
+  loginSubmitBtn: document.getElementById('loginSubmitBtn'),
+  loginSubmitLabel: document.getElementById('loginSubmitLabel'),
+  loginDevHint: document.getElementById('loginDevHint'),
+  loginNotConfigured: document.getElementById('loginNotConfigured'),
+
+  lastUpdatedLabel: document.getElementById('lastUpdatedLabel'),
+  refreshBtn: document.getElementById('refreshBtn'),
+  logoutBtn: document.getElementById('logoutBtn'),
+  migrationNotice: document.getElementById('migrationNotice'),
+  dashboardError: document.getElementById('dashboardError'),
+
+  kpiGrid: document.getElementById('kpiGrid'),
+  tabs: document.querySelectorAll('.admin-tab'),
+  countRetailLeads: document.getElementById('countRetailLeads'),
+  countWholesaleLeads: document.getElementById('countWholesaleLeads'),
+  countCompletedOrders: document.getElementById('countCompletedOrders'),
+  tabIntro: document.getElementById('tabIntro'),
+
+  searchInput: document.getElementById('searchInput'),
+  primaryFilter: document.getElementById('primaryFilter'),
+  secondaryFilter: document.getElementById('secondaryFilter'),
+  exportCsvBtn: document.getElementById('exportCsvBtn'),
+  resultsBar: document.getElementById('resultsBar'),
+  panelContent: document.getElementById('panelContent'),
+
+  detailModal: document.getElementById('detailModal'),
+  detailModalKicker: document.getElementById('detailModalKicker'),
+  detailModalTitle: document.getElementById('detailModalTitle'),
+  detailModalBody: document.getElementById('detailModalBody'),
+  detailModalClose: document.getElementById('detailModalClose'),
+  detailFollowUpForm: document.getElementById('detailFollowUpForm'),
+  modalCrmStatusField: document.getElementById('modalCrmStatusField'),
+  modalCrmStatus: document.getElementById('modalCrmStatus'),
+  modalFulfillmentField: document.getElementById('modalFulfillmentField'),
+  modalFulfillmentStatus: document.getElementById('modalFulfillmentStatus'),
+  modalOwnerNotes: document.getElementById('modalOwnerNotes'),
+  modalError: document.getElementById('modalError'),
+  modalWhatsappBtn: document.getElementById('modalWhatsappBtn'),
+  modalCancelBtn: document.getElementById('modalCancelBtn'),
+  modalSaveBtn: document.getElementById('modalSaveBtn'),
+
+  toast: document.getElementById('adminToast')
+};
+
+/* --- Utilidades UI --- */
+let toastTimer = null;
+function showToast(message) {
+  if (!dom.toast) return;
+  dom.toast.textContent = message;
+  dom.toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    dom.toast.hidden = true;
+  }, 3200);
+}
+
+function setBanner(el, message) {
+  if (!el) return;
+  if (!message) {
+    el.hidden = true;
+    el.textContent = '';
+    return;
+  }
+  el.textContent = message;
+  el.hidden = false;
+}
+
+function showLoginScreen(authInfo = {}) {
+  dom.dashboardView.hidden = true;
+  dom.loginView.hidden = false;
+  dom.loginUsernameField.hidden = !authInfo.requiresUsername;
+  dom.loginDevHint.hidden = !authInfo.usingLocalDefault;
+  dom.loginNotConfigured.hidden = authInfo.configured !== false;
+  if (dom.loginSubmitBtn) {
+    dom.loginSubmitBtn.disabled = authInfo.configured === false;
+  }
+  if (dom.loginPassword) dom.loginPassword.value = '';
+  setBanner(dom.loginError, '');
+}
+
+function showDashboardScreen() {
+  dom.loginView.hidden = true;
+  dom.dashboardView.hidden = false;
+}
+
+/* --- Filtrado de registros según pestaña activa --- */
+function getRowsForActiveTab() {
+  const { retailLeads, wholesaleLeads, completedOrders } = state.dashboard;
+  if (state.activeTab === 'retail_leads') return retailLeads;
+  if (state.activeTab === 'wholesale_leads') return wholesaleLeads;
+  return completedOrders;
+}
+
+function normalizeSearchText(str) {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function getFilteredRows() {
+  const rows = getRowsForActiveTab();
+  const q = normalizeSearchText(state.searchQuery.trim());
+  const pFilter = state.primaryFilter;
+  const sFilter = state.secondaryFilter;
+
+  return rows.filter((row) => {
+    // 1. Filtro primario (estado CRM o estado de entrega)
+    if (pFilter !== 'all') {
+      if (state.activeTab === 'completed_orders') {
+        if (row.fulfillment_status !== pFilter) return false;
+      } else if (row.crm_status !== pFilter) {
+        return false;
+      }
+    }
+
+    // 2. Filtro secundario (contextual por pestaña)
+    if (sFilter !== 'all') {
+      if (state.activeTab === 'retail_leads') {
+        if (row.status !== sFilter) return false;
+      } else if (state.activeTab === 'wholesale_leads') {
+        if (sFilter.startsWith('conv:')) {
+          const target = sFilter.slice(5);
+          if (row.conversion_state !== target) return false;
+        } else if (sFilter.startsWith('rubro:')) {
+          const target = sFilter.slice(6);
+          if (row.business_type !== target) return false;
+        }
+      } else if (state.activeTab === 'completed_orders') {
+        if (row.order_type !== sFilter) return false;
+      }
+    }
+
+    // 3. Buscador libre
+    if (!q) return true;
+
+    const haystack =
+      state.activeTab === 'wholesale_leads'
+        ? [
+            row.id,
+            row.first_name,
+            row.last_name,
+            row.business_name,
+            row.business_type,
+            row.phone,
+            row.email,
+            row.barrio,
+            row.cuit,
+            row.social_or_address,
+            row.owner_notes
+          ]
+        : [
+            row.id,
+            row.customer_name,
+            row.customer_lastname,
+            row.customer_phone,
+            row.customer_email,
+            row.business_name,
+            row.business_type,
+            row.barrio,
+            row.mp_payment_id,
+            row.note,
+            row.owner_notes,
+            ...(row.items || []).map((i) => i.name)
+          ];
+
+    return normalizeSearchText(haystack.join(' ')).includes(q);
+  });
+}
+
+/* --- Renderizado general del dashboard --- */
+function syncFilterSelects() {
+  const cfg = getFilterConfigsForTab(state.activeTab, state.dashboard.wholesaleLeads);
+
+  dom.primaryFilter.innerHTML = cfg.primaryOptions
+    .map((opt) => `<option value="${opt.value}">${opt.label}</option>`)
+    .join('');
+  dom.secondaryFilter.innerHTML = cfg.secondaryOptions
+    .map((opt) => `<option value="${opt.value}">${opt.label}</option>`)
+    .join('');
+
+  dom.primaryFilter.value = state.primaryFilter;
+  dom.secondaryFilter.value = state.secondaryFilter;
+}
+
+function renderDashboard() {
+  const { summary, retailLeads, wholesaleLeads, completedOrders, meta } = state.dashboard;
+
+  dom.countRetailLeads.textContent = String(retailLeads.length);
+  dom.countWholesaleLeads.textContent = String(wholesaleLeads.length);
+  dom.countCompletedOrders.textContent = String(completedOrders.length);
+
+  dom.kpiGrid.innerHTML = renderKpis(summary, state.activeTab);
+  dom.tabIntro.innerHTML = renderTabIntro(state.activeTab);
+
+  dom.tabs.forEach((tabBtn) => {
+    const isActive = tabBtn.dataset.tab === state.activeTab;
+    tabBtn.classList.toggle('is-active', isActive);
+    tabBtn.setAttribute('aria-selected', String(isActive));
+  });
+
+  if (dom.migrationNotice) {
+    dom.migrationNotice.hidden = meta?.crmColumnsReady !== false;
+  }
+
+  if (dom.lastUpdatedLabel && meta?.generatedAt) {
+    dom.lastUpdatedLabel.textContent = `Actualizado: ${formatDateTimeAR(meta.generatedAt)}`;
+  }
+
+  const allTabRows = getRowsForActiveTab();
+  const filtered = getFilteredRows();
+  const hasFilters = Boolean(
+    state.searchQuery.trim() || state.primaryFilter !== 'all' || state.secondaryFilter !== 'all'
+  );
+
+  dom.resultsBar.textContent = hasFilters
+    ? `Mostrando ${filtered.length} de ${allTabRows.length} registros`
+    : `${allTabRows.length} registro${allTabRows.length === 1 ? '' : 's'} en esta pestaña`;
+
+  dom.exportCsvBtn.disabled = filtered.length === 0;
+
+  if (state.activeTab === 'retail_leads') {
+    dom.panelContent.innerHTML = renderRetailLeadsTab(filtered, hasFilters);
+  } else if (state.activeTab === 'wholesale_leads') {
+    dom.panelContent.innerHTML = renderWholesaleLeadsTab(filtered, hasFilters);
+  } else {
+    dom.panelContent.innerHTML = renderCompletedOrdersTab(filtered, hasFilters);
+  }
+}
+
+function switchTab(nextTab) {
+  if (!['retail_leads', 'wholesale_leads', 'completed_orders'].includes(nextTab)) return;
+  state.activeTab = nextTab;
+  state.primaryFilter = 'all';
+  state.secondaryFilter = 'all';
+  syncFilterSelects();
+  renderDashboard();
+}
+
+/* --- Carga de datos desde el backend --- */
+async function loadDashboard({ silent = false } = {}) {
+  setBanner(dom.dashboardError, '');
+  if (!silent && dom.refreshBtn) {
+    dom.refreshBtn.disabled = true;
+  }
+
+  try {
+    const data = await fetchDashboardData();
+    state.dashboard = data;
+    syncFilterSelects();
+    renderDashboard();
+    if (!silent) showToast('Datos actualizados');
+  } catch (err) {
+    if (err.status === 401) {
+      const auth = await fetchSessionStatus().catch(() => ({}));
+      showLoginScreen(auth);
+      setBanner(dom.loginError, 'Tu sesión expiró. Ingresá tu clave nuevamente.');
+      return;
+    }
+    setBanner(dom.dashboardError, err.message || 'No pudimos cargar los datos del panel.');
+  } finally {
+    if (dom.refreshBtn) dom.refreshBtn.disabled = false;
+  }
+}
+
+/* --- Modal de Detalle y Seguimiento --- */
+function findRecord(kind, id) {
+  if (kind === 'wholesale_lead') {
+    return state.dashboard.wholesaleLeads.find((l) => l.id === id) || null;
+  }
+  if (kind === 'retail_lead') {
+    return state.dashboard.retailLeads.find((o) => o.id === id) || null;
+  }
+  return state.dashboard.completedOrders.find((o) => o.id === id) || null;
+}
+
+function openDetailModal(kind, id) {
+  const record = findRecord(kind, id);
+  if (!record) return;
+
+  const entity = kind === 'wholesale_lead' ? 'wholesale_lead' : 'order';
+  state.selectedRecord = { kind, entity, id };
+
+  setBanner(dom.modalError, '');
+  dom.detailModalBody.innerHTML = renderDetailModalBody(kind, record);
+
+  if (kind === 'wholesale_lead') {
+    dom.detailModalKicker.textContent = 'Lead Mayorista (+10 kg)';
+    dom.detailModalTitle.textContent = record.business_name;
+    dom.modalCrmStatusField.hidden = false;
+    dom.modalFulfillmentField.hidden = true;
+    dom.modalCrmStatus.value = record.crm_status || 'nuevo';
+    dom.modalWhatsappBtn.href = buildWholesaleLeadWaUrl(record) || '#';
+  } else if (kind === 'retail_lead') {
+    dom.detailModalKicker.textContent = 'Lead Minorista (sin pagar aún)';
+    dom.detailModalTitle.textContent = getFullName(record.customer_name, record.customer_lastname);
+    dom.modalCrmStatusField.hidden = false;
+    dom.modalFulfillmentField.hidden = true;
+    dom.modalCrmStatus.value = record.crm_status || 'nuevo';
+    dom.modalWhatsappBtn.href = buildRetailLeadWaUrl(record) || '#';
+  } else {
+    dom.detailModalKicker.textContent =
+      record.order_type === 'wholesale' ? 'Pedido Mayorista Pago' : 'Pedido Minorista Pago';
+    dom.detailModalTitle.textContent = `${record.id} · ${record.business_name || getFullName(record.customer_name, record.customer_lastname)}`;
+    dom.modalCrmStatusField.hidden = true;
+    dom.modalFulfillmentField.hidden = false;
+    dom.modalFulfillmentStatus.value = record.fulfillment_status || 'por_coordinar';
+    dom.modalWhatsappBtn.href = buildCompletedOrderWaUrl(record) || '#';
+  }
+
+  dom.modalWhatsappBtn.hidden = dom.modalWhatsappBtn.getAttribute('href') === '#';
+  dom.modalOwnerNotes.value = record.owner_notes || '';
+
+  dom.detailModal.classList.add('is-open');
+  dom.detailModal.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeDetailModal() {
+  state.selectedRecord = null;
+  dom.detailModal.classList.remove('is-open');
+  dom.detailModal.setAttribute('aria-hidden', 'true');
+  document.body.style.overflow = '';
+}
+
+async function handleSaveFollowUp(e) {
+  e.preventDefault();
+  if (!state.selectedRecord) return;
+
+  const { kind, entity, id } = state.selectedRecord;
+  setBanner(dom.modalError, '');
+  dom.modalSaveBtn.disabled = true;
+  dom.modalSaveBtn.textContent = 'Guardando…';
+
+  try {
+    const payload = {
+      entity,
+      id,
+      ownerNotes: dom.modalOwnerNotes.value
+    };
+    if (kind === 'completed_order') {
+      payload.fulfillmentStatus = dom.modalFulfillmentStatus.value;
+    } else {
+      payload.crmStatus = dom.modalCrmStatus.value;
+    }
+
+    await updateAdminRecord(payload);
+    closeDetailModal();
+    await loadDashboard({ silent: true });
+    showToast('Seguimiento guardado correctamente');
+  } catch (err) {
+    if (err.code === 'SCHEMA_MIGRATION_REQUIRED' && dom.migrationNotice) {
+      dom.migrationNotice.hidden = false;
+    }
+    setBanner(dom.modalError, err.message || 'No pudimos guardar los cambios.');
+  } finally {
+    dom.modalSaveBtn.disabled = false;
+    dom.modalSaveBtn.textContent = 'Guardar cambios';
+  }
+}
+
+/* --- Eventos --- */
+function bindEvents() {
+  // Mostrar/ocultar contraseña en login
+  if (dom.togglePasswordBtn && dom.loginPassword) {
+    dom.togglePasswordBtn.addEventListener('click', () => {
+      const showing = dom.loginPassword.type === 'text';
+      dom.loginPassword.type = showing ? 'password' : 'text';
+      dom.togglePasswordBtn.textContent = showing ? 'Ver' : 'Ocultar';
+      dom.togglePasswordBtn.setAttribute('aria-pressed', String(!showing));
+    });
+  }
+
+  // Submit de login
+  if (dom.loginForm) {
+    dom.loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      setBanner(dom.loginError, '');
+
+      const username = (dom.loginUsername?.value || '').trim();
+      const password = dom.loginPassword?.value || '';
+
+      if (!password) {
+        setBanner(dom.loginError, 'Ingresá la clave de acceso para entrar al panel.');
+        dom.loginPassword?.focus();
+        return;
+      }
+
+      dom.loginSubmitBtn.disabled = true;
+      dom.loginSubmitLabel.textContent = 'Verificando…';
+
+      try {
+        await loginAdmin({ username, password });
+        showDashboardScreen();
+        await loadDashboard({ silent: true });
+      } catch (err) {
+        setBanner(dom.loginError, err.message || 'No pudimos iniciar sesión.');
+      } finally {
+        dom.loginSubmitBtn.disabled = false;
+        dom.loginSubmitLabel.textContent = 'Ingresar al panel';
+      }
+    });
+  }
+
+  // Botón actualizar y cerrar sesión
+  dom.refreshBtn?.addEventListener('click', () => loadDashboard({ silent: false }));
+
+  dom.logoutBtn?.addEventListener('click', async () => {
+    try {
+      await logoutAdmin();
+    } catch {
+      // Continuar al login incluso si falla la red
+    }
+    const auth = await fetchSessionStatus().catch(() => ({}));
+    showLoginScreen(auth);
+  });
+
+  // Cambio de pestañas
+  dom.tabs.forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  // Click en tarjetas KPI para saltar directo a la pestaña
+  dom.kpiGrid?.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-jump-tab]');
+    if (!card) return;
+    switchTab(card.dataset.jumpTab);
+  });
+
+  // Buscador y filtros
+  dom.searchInput?.addEventListener('input', () => {
+    state.searchQuery = dom.searchInput.value;
+    renderDashboard();
+  });
+
+  dom.primaryFilter?.addEventListener('change', () => {
+    state.primaryFilter = dom.primaryFilter.value;
+    renderDashboard();
+  });
+
+  dom.secondaryFilter?.addEventListener('change', () => {
+    state.secondaryFilter = dom.secondaryFilter.value;
+    renderDashboard();
+  });
+
+  // Exportar CSV de la pestaña actual
+  dom.exportCsvBtn?.addEventListener('click', () => {
+    const filtered = getFilteredRows();
+    if (exportTabToCsv(state.activeTab, filtered)) {
+      showToast(`Exportamos ${filtered.length} registro(s) a Excel (CSV)`);
+    }
+  });
+
+  // Abrir modal de detalle desde tabla o tarjetas mobile
+  dom.panelContent?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-open-detail]');
+    if (!btn) return;
+    openDetailModal(btn.dataset.openDetail, btn.dataset.id);
+  });
+
+  // Cerrar y guardar modal
+  dom.detailModalClose?.addEventListener('click', closeDetailModal);
+  dom.modalCancelBtn?.addEventListener('click', closeDetailModal);
+  dom.detailModal?.addEventListener('click', (e) => {
+    if (e.target === dom.detailModal) closeDetailModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && dom.detailModal.classList.contains('is-open')) {
+      closeDetailModal();
+    }
+  });
+  dom.detailFollowUpForm?.addEventListener('submit', handleSaveFollowUp);
+}
+
+/* --- Arranque --- */
+async function bootstrap() {
+  bindEvents();
+  try {
+    const session = await fetchSessionStatus();
+    if (session.authenticated) {
+      showDashboardScreen();
+      await loadDashboard({ silent: true });
+    } else {
+      showLoginScreen(session);
+    }
+  } catch {
+    showLoginScreen({ configured: true });
+    setBanner(dom.loginError, 'No pudimos conectar con el servidor. Recargá la página e intentá de nuevo.');
+  }
+}
+
+bootstrap();

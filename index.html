@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TequeClub · Tequeños de Verdad en Matheu, Escobar y Zona Norte</title>
+
+  <meta name="description" content="TequeClub en Matheu, Belén de Escobar, Maschwitz y Zona Norte. Tequeños congelados de queso y jamón y queso con dips caseros y reparto propio en moto.">
+  <meta name="theme-color" content="#0B0B0B">
+  <link rel="icon" type="image/png" href="images/logo-tequeclub.png">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="TequeClub · Tequeños de Verdad">
+  <meta property="og:description" content="Puro queso fundido, masa bien crocante y 3 dips de la casa. Pedí online con envío en moto en Matheu, Escobar y Zona Norte.">
+  <meta property="og:image" content="images/hero-tequenos-real.jpg">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Mulish:wght@400;600;700;800&family=Pacifico&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- Header Comercial Fijo (Transparente sobre Hero -> Negro al bajar) -->
+  <header class="site-navbar" id="siteNavbar">
+    <div class="container navbar-inner">
+      <a href="index.html" class="brand-script-logo" aria-label="TequeClub Inicio">
+        <span class="brand-script-text">TequeClub</span>
+        <span class="brand-script-sub">Zona Norte</span>
+      </a>
+
+      <div class="navbar-right">
+        <a href="pedir.html" class="btn-order-green">Pedí</a>
+
+        <nav class="nav-red-bar" aria-label="Navegación principal">
+          <a href="index.html" class="is-active">Inicio</a>
+          <a href="mayorista.html">Mayorista</a>
+          <a href="nosotros.html">Nosotros</a>
+        </nav>
+
+        <button type="button" class="nav-toggle" id="navToggle" aria-label="Abrir menú" aria-expanded="false" aria-controls="mobileDrawer">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Drawer -->
+  <div class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
+    <div class="mobile-drawer-panel">
+      <div class="mobile-drawer-head">
+        <span class="brand-script-text" style="font-size:1.6rem;">TequeClub</span>
+        <button type="button" class="drawer-close" id="drawerClose" aria-label="Cerrar menú">&times;</button>
+      </div>
+      <nav class="mobile-nav">
+        <a href="index.html" class="is-active">Inicio</a>
+        <a href="pedir.html">Hacé tu pedido</a>
+        <a href="mayorista.html">Mayorista</a>
+        <a href="nosotros.html">Nosotros</a>
+      </nav>
+      <div>
+        <a href="pedir.html" class="btn btn-green btn-block">Hacé tu pedido</a>
+      </div>
+    </div>
+  </div>
+
+  <main>
+    <!-- 1. HERO FULL-BLEED CARRUSEL 92VH -->
+    <section class="hero-slider" id="heroSlider" aria-label="Campaña TequeClub">
+      <article class="hero-slide is-active" style="background-image: url('images/hero-campaign-1.jpg');">
+        <div class="container">
+          <div class="hero-slide-content">
+            <span class="hero-eyebrow">MATHEU - ESCOBAR</span>
+            <h1 class="hero-poster-title">
+              TEQUEÑOS <span class="gold">DE VERDAD.</span>
+            </h1>
+            <div class="hero-divider-rule"></div>
+            <p class="hero-subtitle">
+              Masa finita bien crocante y abundante queso que estira en serio. Congelados listos en 5 minutos, con reparto propio en moto en toda nuestra zona.
+            </p>
+            <div class="hero-cta-row">
+              <a href="pedir.html" class="btn btn-green btn-lg">Hacé tu pedido</a>
+              <a href="mayorista.html" class="btn btn-outline-white btn-lg">Soy comercio</a>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="hero-slide" style="background-image: url('images/hero-campaign-2.jpg');">
+        <div class="container">
+          <div class="hero-slide-content">
+            <span class="hero-eyebrow">Queso · Jamón y Queso + 3 Dips</span>
+            <h2 class="hero-poster-title">
+              LA PICADA <span class="gold">QUE NO FALLA.</span>
+            </h2>
+            <div class="hero-divider-rule"></div>
+            <p class="hero-subtitle">
+              Combiná Queso solo y Jamón y Queso con nuestros potecitos de Cheddar, Salsa de Morrón y Salsa de Apio. En Matheu el envío es sin cargo.
+            </p>
+            <div class="hero-cta-row">
+              <a href="pedir.html" class="btn btn-green btn-lg">Armar mi pedido</a>
+              <a href="nosotros.html#coccion" class="btn btn-outline-white btn-lg">Cómo cocinarlos</a>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <button type="button" class="slider-arrow prev" id="sliderPrev" aria-label="Slide anterior">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <button type="button" class="slider-arrow next" id="sliderNext" aria-label="Siguiente slide">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+
+      <div class="slider-dots" id="sliderDots" aria-label="Seleccionar imagen">
+        <button type="button" class="slider-dot is-active" data-slide="0" aria-label="Banner 1"></button>
+        <button type="button" class="slider-dot" data-slide="1" aria-label="Banner 2"></button>
+      </div>
+    </section>
+
+    <!-- 2. BANDA NEGRA DE IMPACTO DIRECTO -->
+    <section class="black-promo-band">
+      <div class="container black-promo-inner">
+        <div class="black-promo-copy">
+          <h2>DEL FREEZER A TU MESA EN 5 MINUTOS</h2>
+          <p><strong style="color:#fff;">Se cocinan directo sin descongelar</strong> — fritos, en Airfryer o al horno fuerte · Retiro sin cargo en Matheu o envío en moto calculado en el mapa.</p>
+        </div>
+        <a href="pedir.html" class="btn btn-red">Ver combos y pedir</a>
+      </div>
+    </section>
+
+    <!-- 3. CARTA VISUAL SOBRE PIEDRA OSCURA -->
+    <section class="food-section stone-bg">
+      <div class="container">
+        <div class="section-heading-center">
+          <h2>NUESTROS TEQUEÑOS</h2>
+          <div class="gold-rule-center"></div>
+          <p>Receta artesanal congelada en los dos sabores clásicos que vuelan en cualquier juntada. Tocá el pack que quieras para armar tu pedido.</p>
+        </div>
+
+        <div class="carta-grid">
+          <article class="carta-card">
+            <div class="carta-card-img">
+              <span class="carta-ribbon is-blue">Receta Original</span>
+              <img src="images/hero-tequenos-real.jpg" alt="Tequeños Clásicos de Queso TequeClub" loading="lazy">
+            </div>
+            <div class="carta-card-body">
+              <div>
+                <h3>CLÁSICOS DE QUESO</h3>
+                <p>1 docena (12 u.) congelados. Bastón generoso de queso semiduro real envuelto en masa bien crocante.</p>
+              </div>
+              <div class="carta-card-foot">
+                <div class="carta-price">$11.500<small>12 unidades</small></div>
+                <a href="pedir.html?add=queso-12" class="btn btn-green btn-sm">Pedir</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="carta-card">
+            <div class="carta-card-img">
+              <span class="carta-ribbon">Favorito</span>
+              <img src="images/ingredientes-tequenos.jpg" alt="Tequeños de Jamón y Queso TequeClub" loading="lazy">
+            </div>
+            <div class="carta-card-body">
+              <div>
+                <h3>JAMÓN Y QUESO</h3>
+                <p>1 docena (12 u.) congelados. Jamón cocido seleccionado y mucho queso fundente, listos en minutos.</p>
+              </div>
+              <div class="carta-card-foot">
+                <div class="carta-price">$13.000<small>12 unidades</small></div>
+                <a href="pedir.html?add=jyq-12" class="btn btn-green btn-sm">Pedir</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="carta-card">
+            <div class="carta-card-img">
+              <span class="carta-ribbon is-gold">Más pedido</span>
+              <img src="images/packs-bandeja.jpg" alt="Combo Juntada 2 docenas de tequeños" loading="lazy">
+            </div>
+            <div class="carta-card-body">
+              <div>
+                <h3>COMBO JUNTADA</h3>
+                <p>2 docenas (24 u.) combinables entre Queso y JyQ. Incluye envío gratis en Anillo 0 y Anillo 1.</p>
+              </div>
+              <div class="carta-card-foot">
+                <div class="carta-price">$23.000<small>$11.500 c/doc.</small></div>
+                <a href="pedir.html?add=combo-juntada-24" class="btn btn-green btn-sm">Pedir</a>
+              </div>
+            </div>
+          </article>
+
+          <article class="carta-card">
+            <div class="carta-card-img">
+              <span class="carta-ribbon is-gold">Envío Gratis</span>
+              <img src="images/hero-campaign-2.jpg" alt="Combo Evento 4 docenas con salsas" loading="lazy">
+            </div>
+            <div class="carta-card-body">
+              <div>
+                <h3>COMBO EVENTO</h3>
+                <p>4 docenas (48 u.) combinables a precio especial y envío gratis en los 4 anillos de cobertura.</p>
+              </div>
+              <div class="carta-card-foot">
+                <div class="carta-price">$42.000<small>$10.500 c/doc.</small></div>
+                <a href="pedir.html?add=combo-evento-48" class="btn btn-green btn-sm">Pedir</a>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <!-- Dips de la casa -->
+        <div class="dips-banner-strip">
+          <div class="dips-strip-title">
+            <h3>SUMÁ DIPS DE LA CASA · $1.500 C/U</h3>
+            <p>Potecitos de 90 g para acompañar tus tequeños recién salidos.</p>
+          </div>
+          <div class="dips-list-inline">
+            <span class="dip-chip-real"><i class="dip-swatch" style="background:#F4B41A"></i>Salsa Cheddar</span>
+            <span class="dip-chip-real"><i class="dip-swatch" style="background:#E31823"></i>Salsa de Morrón</span>
+            <span class="dip-chip-real"><i class="dip-swatch" style="background:#2BB629"></i>Salsa de Apio</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. ZONA DE ENVÍO (Mapa real con los 4 anillos recortados + detalle) -->
+    <section class="zones-split-section">
+      <div class="container">
+        <div class="zones-split-grid">
+          <div>
+            <div id="homeCoverageMap" class="home-map-frame" aria-label="Mapa de zona de reparto en moto desde Matheu"></div>
+          </div>
+
+          <div class="zones-info-col">
+            <h2>ZONA DE ENVÍO</h2>
+            <p>Repartimos nosotros mismos en moto desde Matheu con mochila térmica. En la página de pedidos ingresás tu calle o country y el mapa calcula tu anillo al instante.</p>
+
+            <div class="zones-ring-table">
+              <div class="zone-ring-row" style="border-left-color:#1F8A4C;">
+                <div>
+                  <strong>Anillo 0 · Hasta 2,5 km</strong>
+                  <span>Matheu completo, Santa Isabel, 1° de Julio y Campo Chico</span>
+                </div>
+                <div class="zone-ring-price">
+                  <b>GRATIS</b>
+                  <small>Desde 1 doc.</small>
+                </div>
+              </div>
+
+              <div class="zone-ring-row" style="border-left-color:#D99B1E;">
+                <div>
+                  <strong>Anillo 1 · 2,5 a 5 km</strong>
+                  <span>Pilar del Este, Lagoon, Temaikèn, Zelaya, Highland Park y Septiembre</span>
+                </div>
+                <div class="zone-ring-price">
+                  <b>$1.500</b>
+                  <small>Gratis desde 2 doc.</small>
+                </div>
+              </div>
+
+              <div class="zone-ring-row" style="border-left-color:#E06D22;">
+                <div>
+                  <strong>Anillo 2 · 5 a 7,2 km</strong>
+                  <span>Belén de Escobar, Maq. Savio, Lagomarsino, La Aldea y acceso Maschwitz</span>
+                </div>
+                <div class="zone-ring-price">
+                  <b>$2.000</b>
+                  <small>Gratis desde 3 doc.</small>
+                </div>
+              </div>
+
+              <div class="zone-ring-row" style="border-left-color:#C8431B;">
+                <div>
+                  <strong>Anillo 3 · 7,2 a 11,5 km</strong>
+                  <span>San Sebastián, Loma Verde, Maschwitz, Puertos, El Cazador y Palmas del Pilar</span>
+                </div>
+                <div class="zone-ring-price">
+                  <b>$3.000</b>
+                  <small>Gratis desde 4 doc.</small>
+                </div>
+              </div>
+            </div>
+
+            <a href="pedir.html" class="btn btn-red btn-lg">Calcular mi envío y pedir</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. MAYORISTA (Estilo 2 columnas sobre piedra oscura) -->
+    <section class="food-section stone-bg">
+      <div class="container">
+        <div class="wholesale-home-grid">
+          <div class="wholesale-home-media">
+            <img src="images/packs-bandeja.jpg" alt="TequeClub Mayorista para bares, canchas y eventos" loading="lazy">
+          </div>
+
+          <div class="wholesale-home-copy">
+            <h2>VENTA MAYORISTA</h2>
+            <p>Abastecemos bares, cervecerías, canchas de pádel y fútbol 5, proveedurías de barrios cerrados, almacenes y eventos en toda nuestra zona de cobertura.</p>
+            <ul class="wholesale-bullets">
+              <li>Pedido mínimo desde 10 docenas (120 tequeños congelados).</li>
+              <li>Stock local en Matheu con 90 días de duración en freezer y cero merma.</li>
+              <li>Salen en 5 minutos de freidora: altísimo margen por porción.</li>
+              <li>Envío bonificado sin cargo llevando 10 docenas o más.</li>
+            </ul>
+            <a href="mayorista.html" class="btn btn-blue btn-lg">Ingresar al portal mayorista</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 6. FOOTER COMERCIAL NEGRO SÓLIDO -->
+  <footer class="site-footer-black">
+    <div class="container">
+      <div class="footer-3col">
+        <div>
+          <span class="brand-script-text" style="font-size:2.2rem;">TequeClub</span>
+          <p style="margin:12px 0 0;font-size:0.9rem;color:#999;max-width:290px;">
+            Tequeños artesanales congelados y dips caseros. Base en Matheu, Partido de Escobar, Buenos Aires.
+          </p>
+        </div>
+
+        <nav class="footer-col-links" aria-label="Enlaces del pie">
+          <a href="pedir.html">Hacé tu pedido</a>
+          <a href="mayorista.html">Portal Mayorista (+10 docenas)</a>
+          <a href="nosotros.html">Nosotros y guía de cocción</a>
+          <a href="nosotros.html#faq">Preguntas frecuentes</a>
+        </nav>
+
+        <div>
+          <span class="footer-social-title">ENCONTRANOS EN</span>
+          <div class="footer-social-icons">
+            <a href="https://www.instagram.com/tequeclub/" target="_blank" rel="noopener noreferrer" class="footer-social-btn" aria-label="Instagram TequeClub">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>
+            </a>
+            <a href="pedir.html" class="footer-social-btn" aria-label="Pedir online">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bottom-bar">
+        <span>TequeClub ® · Matheu, Escobar y Zona Norte</span>
+        <span>© <span id="currentYear">2026</span> Todos los derechos reservados.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    (function initHome() {
+      const y = document.getElementById('currentYear');
+      if (y) y.textContent = new Date().getFullYear();
+
+      // Navbar transparente -> negro sólido al scrollear
+      const nav = document.getElementById('siteNavbar');
+      const onScroll = () => {
+        if (nav) nav.classList.toggle('is-scrolled', window.scrollY > 40);
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+
+      // Mobile drawer
+      const toggle = document.getElementById('navToggle');
+      const drawer = document.getElementById('mobileDrawer');
+      const close = document.getElementById('drawerClose');
+      const setOpen = (open) => {
+        if (!drawer || !toggle) return;
+        drawer.classList.toggle('is-open', open);
+        drawer.setAttribute('aria-hidden', String(!open));
+        toggle.setAttribute('aria-expanded', String(open));
+        document.body.style.overflow = open ? 'hidden' : '';
+      };
+      if (toggle) toggle.addEventListener('click', () => setOpen(true));
+      if (close) close.addEventListener('click', () => setOpen(false));
+      if (drawer) drawer.addEventListener('click', (e) => { if (e.target === drawer) setOpen(false); });
+
+      // Hero Slider
+      const slides = Array.from(document.querySelectorAll('.hero-slide'));
+      const dots = Array.from(document.querySelectorAll('.slider-dot'));
+      let idx = 0;
+      function showSlide(next) {
+        idx = (next + slides.length) % slides.length;
+        slides.forEach((s, i) => s.classList.toggle('is-active', i === idx));
+        dots.forEach((d, i) => d.classList.toggle('is-active', i === idx));
+      }
+      document.getElementById('sliderPrev')?.addEventListener('click', () => showSlide(idx - 1));
+      document.getElementById('sliderNext')?.addEventListener('click', () => showSlide(idx + 1));
+      dots.forEach((d) => d.addEventListener('click', () => showSlide(Number(d.dataset.slide))));
+      setInterval(() => showSlide(idx + 1), 7000);
+
+      // Mapa real de zona de cobertura en la Home (con los 4 anillos recortados)
+      const mapEl = document.getElementById('homeCoverageMap');
+      if (mapEl && window.L) {
+        const origin = { lat: -34.39185, lng: -58.82573 };
+        const boundary = [
+          [-59.05, -34.455], [-58.92, -34.450], [-58.87, -34.446], [-58.82, -34.440],
+          [-58.79, -34.436], [-58.76, -34.425], [-58.73, -34.410], [-58.70, -34.395], [-58.65, -34.380]
+        ];
+        const minLatAt = (lng) => {
+          if (lng <= boundary[0][0]) return boundary[0][1];
+          if (lng >= boundary[boundary.length - 1][0]) return boundary[boundary.length - 1][1];
+          for (let i = 0; i < boundary.length - 1; i++) {
+            const [x1, y1] = boundary[i], [x2, y2] = boundary[i + 1];
+            if (lng >= x1 && lng <= x2) return y1 + ((lng - x1) / (x2 - x1)) * (y2 - y1);
+          }
+          return boundary[boundary.length - 1][1];
+        };
+        const buildRing = (km) => {
+          const latPerKm = 1 / 111.32;
+          const lngPerKm = 1 / (111.32 * Math.cos((origin.lat * Math.PI) / 180));
+          const pts = [];
+          for (let i = 0; i < 144; i++) {
+            const a = (i / 144) * Math.PI * 2;
+            const lng = origin.lng + Math.cos(a) * km * lngPerKm;
+            const lat = origin.lat + Math.sin(a) * km * latPerKm;
+            pts.push([Math.max(lat, minLatAt(lng)), lng]);
+          }
+          return pts;
+        };
+
+        const m = window.L.map(mapEl, { center: [-34.382, -58.815], zoom: 11, scrollWheelZoom: false });
+        window.L.tileLayer(
+          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+          { attribution: 'Tiles &copy; Esri', maxZoom: 18 }
+        ).addTo(m);
+
+        [
+          { km: 11.5, color: '#C8431B', fill: 0.08 },
+          { km: 7.2,  color: '#E06D22', fill: 0.10 },
+          { km: 5.0,  color: '#D99B1E', fill: 0.12 },
+          { km: 2.5,  color: '#1F8A4C', fill: 0.16 }
+        ].forEach((r) => {
+          window.L.polygon(buildRing(r.km), {
+            color: r.color, weight: 2, opacity: 0.85, fillColor: r.color, fillOpacity: r.fill, interactive: false
+          }).addTo(m);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nosotros y Cocción · TequeClub</title>
+  <meta name="description" content="Quiénes somos en TequeClub (Matheu y Escobar), cómo cocinar los tequeños congelados con timer y preguntas frecuentes.">
+  <meta name="theme-color" content="#0B0B0B">
+  <link rel="icon" type="image/png" href="images/logo-tequeclub.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Mulish:wght@400;600;700;800&family=Pacifico&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <header class="site-navbar is-solid">
+    <div class="container navbar-inner">
+      <a href="index.html" class="brand-script-logo" aria-label="TequeClub Inicio">
+        <span class="brand-script-text">TequeClub</span>
+        <span class="brand-script-sub">Zona Norte</span>
+      </a>
+
+      <div class="navbar-right">
+        <a href="pedir.html" class="btn-order-green">Pedí</a>
+
+        <nav class="nav-red-bar" aria-label="Navegación principal">
+          <a href="index.html">Inicio</a>
+          <a href="mayorista.html">Mayorista</a>
+          <a href="nosotros.html" class="is-active">Nosotros</a>
+        </nav>
+
+        <button type="button" class="nav-toggle" id="navToggle" aria-label="Abrir menú" aria-expanded="false" aria-controls="mobileDrawer">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
+    <div class="mobile-drawer-panel">
+      <div class="mobile-drawer-head">
+        <span class="brand-script-text" style="font-size:1.6rem;">TequeClub</span>
+        <button type="button" class="drawer-close" id="drawerClose" aria-label="Cerrar menú">&times;</button>
+      </div>
+      <nav class="mobile-nav">
+        <a href="index.html">Inicio</a>
+        <a href="pedir.html">Hacé tu pedido</a>
+        <a href="mayorista.html">Mayorista</a>
+        <a href="nosotros.html" class="is-active">Nosotros</a>
+      </nav>
+      <div>
+        <a href="pedir.html" class="btn btn-green btn-block">Hacé tu pedido</a>
+      </div>
+    </div>
+  </div>
+
+  <section class="inner-banner">
+    <div class="container">
+      <h1>NOSOTROS</h1>
+      <p>Stock local en Matheu, cadena de frío cuidada y tequeños de receta venezolana real para toda Zona Norte.</p>
+    </div>
+  </section>
+
+  <main>
+    <section class="food-section is-light" style="background:#fff;">
+      <div class="container">
+        <div class="nosotros-story-grid">
+          <div class="nosotros-photo">
+            <img src="images/hero-tequenos-real.jpg" alt="Tequeños artesanales TequeClub">
+          </div>
+          <div class="nosotros-copy">
+            <span class="b2b-step-pill">Receta Venezolana · Zona Norte</span>
+            <h2>TEQUEÑOS DE VERDAD, SIN PAGAR FLETES DE CAPITAL</h2>
+            <p>
+              <strong>TequeClub</strong> nació en <strong>Matheu (Escobar)</strong> con una idea directa: acercar a Zona Norte tequeños de receta venezolana auténtica, congelados y listos para sacar hirviendo y crocantes en tu casa en 5 minutos.
+            </p>
+            <p>
+              Trabajamos con elaboración artesanal de primera en los dos sabores clásicos que nunca fallan (<strong>Queso solo</strong> y <strong>Jamón y Queso</strong>), sumamos tres dips pensados para acompañar (<strong>Cheddar, Salsa de Morrón y Salsa de Apio</strong>) y repartimos nosotros mismos en moto con mochila térmica y geles refrigerantes.
+            </p>
+            <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:24px;">
+              <a href="pedir.html" class="btn btn-green btn-lg">Hacé tu pedido</a>
+              <a href="mayorista.html" class="btn btn-outline-dark btn-lg">Portal Mayorista</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="food-section stone-bg" id="coccion">
+      <div class="container">
+        <div class="section-heading-center">
+          <h2>CÓMO COCINARLOS</h2>
+          <div class="gold-rule-center"></div>
+          <p>Regla fundamental: van siempre directo del freezer, sin descongelar.</p>
+        </div>
+
+        <div class="cook-methods-row">
+          <article class="cook-card">
+            <h3>FRITOS · 4 A 5 MIN</h3>
+            <p>Aceite abundante bien caliente (175–180 °C). Giralos parejo hasta dorar. Es el método clásico y el más crocante.</p>
+          </article>
+          <article class="cook-card">
+            <h3>AIRFRYER · 8 A 10 MIN</h3>
+            <p>Pincelalos con apenas aceite, ponelos separados a <strong>190 °C</strong> y dales vuelta a mitad de cocción.</p>
+          </article>
+          <article class="cook-card">
+            <h3>HORNO FUERTE · 12 A 15 MIN</h3>
+            <p>Horno precalentado a <strong>210 °C</strong>, placa aceitada y pintados con huevo o aceite. Retiralos apenas doren.</p>
+          </article>
+        </div>
+
+        <div class="oven-timer-widget" id="ovenTimerWidget">
+          <div>
+            <span class="timer-kicker">Timer de cocción TequeClub</span>
+            <div class="timer-display-row">
+              <span class="timer-clock" id="timerClock">05:00</span>
+              <div class="timer-presets" role="group" aria-label="Elegir método">
+                <button type="button" class="preset-btn is-active" data-minutes="5" data-label="Fritos (5 min)">Fritos 5m</button>
+                <button type="button" class="preset-btn" data-minutes="9" data-label="Airfryer (9 min)">Airfryer 9m</button>
+                <button type="button" class="preset-btn" data-minutes="14" data-label="Horno fuerte (14 min)">Horno 14m</button>
+              </div>
+            </div>
+            <p class="timer-status" id="timerStatus">Modo Fritos (5 min) listo. ¡Van directo del freezer, sin descongelar!</p>
+            <div class="timer-progress-track" aria-hidden="true">
+              <div class="timer-progress-fill" id="timerProgressFill"></div>
+            </div>
+          </div>
+          <div class="timer-actions">
+            <button type="button" class="btn btn-green btn-sm" id="timerStartBtn">Iniciar timer</button>
+            <button type="button" class="btn btn-outline-white btn-sm" id="timerResetBtn">Reiniciar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="food-section is-light" id="faq">
+      <div class="container">
+        <div class="section-heading-center">
+          <h2 style="color:var(--mg-black);">PREGUNTAS FRECUENTES</h2>
+          <div class="gold-rule-center"></div>
+        </div>
+
+        <div class="faq-list" id="faqList">
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="true">
+              <span>¿Cómo funciona el envío por anillos desde Matheu?</span>
+              <span class="faq-plus" aria-hidden="true"></span>
+            </button>
+            <div class="faq-panel">
+              <p>Al pedir ubicás tu dirección o barrio cerrado en el mapa y el sitio calcula tu anillo exacto: <strong>Anillo 0 (Matheu y Campo Chico) es GRATIS</strong>; <strong>Anillo 1 sale $1.500</strong> (gratis desde 2 docenas); <strong>Anillo 2 sale $2.000</strong> (gratis desde 3 docenas) y <strong>Anillo 3 sale $3.000</strong> (gratis desde 4 docenas). Retiro en Matheu sin cargo.</p>
+            </div>
+          </div>
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>¿Puedo combinar Queso y Jamón y Queso en los combos?</span>
+              <span class="faq-plus" aria-hidden="true"></span>
+            </button>
+            <div class="faq-panel">
+              <p>¡Sí! En los combos de 2, 3 y 4 docenas combinás las docenas como quieras. Solo indicalo en las notas del pedido.</p>
+            </div>
+          </div>
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>¿Cuánto tiempo duran en el freezer?</span>
+              <span class="faq-plus" aria-hidden="true"></span>
+            </button>
+            <div class="faq-panel">
+              <p>Bien cerrados en su bolsa en el freezer se conservan impecables hasta <strong>90 días</strong>.</p>
+            </div>
+          </div>
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false">
+              <span>¿Venden ya cocinados o solo congelados?</span>
+              <span class="faq-plus" aria-hidden="true"></span>
+            </button>
+            <div class="faq-panel">
+              <p>Por ahora trabajamos 100% congelados para que salgan bien crocantes y recién hechos en tu cocina (próximamente sumaremos opción ya cocinados).</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer-black">
+    <div class="container">
+      <div class="footer-bottom-bar" style="padding-top:0;">
+        <span class="brand-script-text" style="font-size:1.5rem;">TequeClub</span>
+        <span>Matheu, Escobar y Zona Norte · © <span id="currentYear">2026</span></span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/main.js"></script>
+</body>
+</html>

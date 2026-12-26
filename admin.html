@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel de Gestión · TequeClub</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#11100E">
+  <link rel="icon" type="image/png" href="images/logo-tequeclub.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Mulish:wght@400;600;700;800&family=Pacifico&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body class="admin-body">
+  <div class="paper-grain" aria-hidden="true"></div>
+
+  <main class="admin-auth-screen" id="loginView" hidden>
+    <section class="admin-auth-card" aria-labelledby="loginTitle">
+      <div class="admin-auth-brand">
+        <img src="images/logo-tequeclub.png" alt="Sello TequeClub" width="68" height="68">
+        <span class="admin-kicker">Acceso privado</span>
+        <h1 id="loginTitle">Panel de TequeClub</h1>
+        <p class="admin-auth-subtitle">
+          Ingresá tu clave para ver tus leads, comercios mayoristas y pedidos confirmados con mapa de entrega.
+        </p>
+      </div>
+
+      <div class="admin-banner is-info" id="loginDevHint" hidden>
+        Modo desarrollo local: sin <code>ADMIN_PASSWORD</code> configurado, podés entrar con la clave temporal <strong>tequeclub-dev</strong>.
+      </div>
+
+      <div class="admin-banner is-warning" id="loginNotConfigured" hidden>
+        El panel todavía no tiene contraseña configurada en Vercel. Agregá la variable de entorno <code>ADMIN_PASSWORD</code> para habilitar el acceso.
+      </div>
+
+      <form class="admin-login-form" id="loginForm" novalidate>
+        <div class="admin-field" id="loginUsernameField" hidden>
+          <label for="loginUsername">Usuario</label>
+          <input type="text" id="loginUsername" name="username" autocomplete="username" placeholder="Ingresá tu usuario">
+        </div>
+
+        <div class="admin-field">
+          <label for="loginPassword">Clave de acceso</label>
+          <div class="admin-password-wrap">
+            <input type="password" id="loginPassword" name="password" autocomplete="current-password" placeholder="Escribí tu clave…" required>
+            <button type="button" class="admin-eye-btn" id="togglePasswordBtn" aria-label="Mostrar u ocultar clave" aria-pressed="false">Ver</button>
+          </div>
+        </div>
+
+        <div class="admin-form-error" id="loginError" role="alert" hidden></div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="loginSubmitBtn">
+          <span id="loginSubmitLabel">Ingresar al panel</span>
+        </button>
+      </form>
+
+      <div class="admin-auth-foot">
+        <a href="index.html">← Volver al sitio público</a>
+      </div>
+    </section>
+  </main>
+
+  <div class="admin-shell" id="dashboardView" hidden>
+    <header class="admin-header">
+      <div class="admin-container admin-header-inner">
+        <div class="admin-brand-group">
+          <span class="brand-script-text" style="color:var(--mg-black);font-size:1.55rem;text-shadow:none;">TequeClub</span>
+          <div>
+            <div class="admin-brand-title"><span>Panel de Gestión</span></div>
+            <div class="admin-brand-meta" id="lastUpdatedLabel">Cargando datos…</div>
+          </div>
+        </div>
+
+        <div class="admin-header-actions">
+          <button type="button" class="admin-btn admin-btn-secondary" id="refreshBtn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            <span>Actualizar</span>
+          </button>
+          <a href="pedir.html" class="admin-btn admin-btn-ghost" target="_blank" rel="noopener noreferrer">Ver tienda</a>
+          <button type="button" class="admin-btn admin-btn-danger-ghost" id="logoutBtn">Salir</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="admin-main">
+      <div class="admin-container">
+        <div class="admin-banner is-warning" id="migrationNotice" hidden>
+          <strong>Nota técnica:</strong> ya podés ver todos tus leads y pedidos, pero para guardar estados de seguimiento y notas internas hay que ejecutar una sola vez <code>supabase/migration-admin-panel.sql</code> en el SQL Editor de Supabase.
+        </div>
+
+        <div class="admin-banner is-error" id="dashboardError" role="alert" hidden></div>
+
+        <section class="admin-kpi-grid" id="kpiGrid" aria-label="Resumen general del negocio"></section>
+
+        <section class="admin-board" aria-label="Listado de gestión">
+          <div class="admin-tabs-bar" role="tablist" aria-label="Secciones del panel">
+            <button type="button" class="admin-tab is-active" role="tab" id="tabRetailLeads" data-tab="retail_leads" aria-selected="true">
+              <span class="admin-tab-label">Leads</span>
+              <span class="admin-tab-count" id="countRetailLeads">0</span>
+            </button>
+
+            <button type="button" class="admin-tab" role="tab" id="tabWholesaleLeads" data-tab="wholesale_leads" aria-selected="false">
+              <span class="admin-tab-label">Leads Mayoristas</span>
+              <span class="admin-tab-count" id="countWholesaleLeads">0</span>
+            </button>
+
+            <button type="button" class="admin-tab" role="tab" id="tabCompletedOrders" data-tab="completed_orders" aria-selected="false">
+              <span class="admin-tab-label">Pedidos Realizados</span>
+              <span class="admin-tab-count" id="countCompletedOrders">0</span>
+            </button>
+          </div>
+
+          <div class="admin-tab-intro" id="tabIntro"></div>
+
+          <div class="admin-toolbar">
+            <div class="admin-search-box">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input type="search" id="searchInput" placeholder="Buscar por nombre, comercio, WhatsApp, barrio, anillo o código…" aria-label="Buscar registros">
+            </div>
+
+            <div class="admin-filters-group">
+              <select id="primaryFilter" class="admin-select" aria-label="Filtrar por estado"></select>
+              <select id="secondaryFilter" class="admin-select" aria-label="Filtro adicional"></select>
+              <button type="button" class="admin-btn admin-btn-secondary" id="exportCsvBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                <span>Exportar Excel</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="admin-results-bar" id="resultsBar"></div>
+          <div class="admin-content-area" id="panelContent" aria-live="polite"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="admin-modal-backdrop" id="detailModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
+    <div class="admin-modal-card">
+      <div class="admin-modal-head">
+        <div>
+          <span class="admin-kicker" id="detailModalKicker">Detalle</span>
+          <h2 id="detailModalTitle">—</h2>
+        </div>
+        <button type="button" class="admin-modal-close" id="detailModalClose" aria-label="Cerrar ventana">&times;</button>
+      </div>
+
+      <div class="admin-modal-body" id="detailModalBody"></div>
+
+      <form class="admin-modal-form" id="detailFollowUpForm">
+        <div class="admin-modal-form-grid">
+          <div class="admin-field" id="modalCrmStatusField">
+            <label for="modalCrmStatus">Estado de seguimiento</label>
+            <select id="modalCrmStatus" class="admin-select">
+              <option value="nuevo">Nuevo (sin contactar)</option>
+              <option value="contactado">Ya contactado</option>
+              <option value="negociando">En conversación</option>
+              <option value="cliente">Convertido en cliente</option>
+              <option value="descartado">Descartado</option>
+            </select>
+          </div>
+
+          <div class="admin-field" id="modalFulfillmentField" hidden>
+            <label for="modalFulfillmentStatus">Estado del pedido / entrega</label>
+            <select id="modalFulfillmentStatus" class="admin-select">
+              <option value="por_coordinar">Por coordinar entrega</option>
+              <option value="en_preparacion">En preparación / freezer</option>
+              <option value="entregado">Entregado</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="admin-field">
+          <label for="modalOwnerNotes">Notas internas (solo las ves vos)</label>
+          <textarea id="modalOwnerNotes" rows="3" maxlength="600" placeholder="Ej: Coordinado viernes 19 hs en moto, paga con MP…"></textarea>
+        </div>
+
+        <div class="admin-form-error" id="modalError" role="alert" hidden></div>
+
+        <div class="admin-modal-actions">
+          <a href="#" target="_blank" rel="noopener noreferrer" class="admin-btn admin-btn-whatsapp" id="modalWhatsappBtn">Escribir por WhatsApp</a>
+          <div class="admin-modal-actions-right">
+            <button type="button" class="admin-btn admin-btn-ghost" id="modalCancelBtn">Cerrar</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="modalSaveBtn">Guardar cambios</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="admin-toast" id="adminToast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="js/admin/app.js"></script>
+</body>
+</html>
