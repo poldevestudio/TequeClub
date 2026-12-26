@@ -223,14 +223,15 @@ textarea {
   font-weight: 800;
 }
 
-/* Barra roja compacta con SOLO 3 links limpios */
+/* Barra azul bandera venezolana compacta con SOLO 3 links limpios */
 .nav-red-bar {
   display: inline-flex;
   align-items: center;
-  background: var(--mg-red-nav);
+  background: rgba(0, 56, 147, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 6px;
   overflow: hidden;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 4px 16px rgba(0, 39, 102, 0.42);
 }
 
 .nav-red-bar a {
@@ -247,7 +248,7 @@ textarea {
 
 .nav-red-bar a:hover,
 .nav-red-bar a.is-active {
-  background: rgba(0, 0, 0, 0.22);
+  background: var(--vz-blue-dark);
 }
 
 .nav-toggle {
@@ -342,7 +343,7 @@ textarea {
 
 .mobile-nav a.is-active,
 .mobile-nav a:hover {
-  background: var(--mg-red);
+  background: var(--vz-blue);
 }
 
 /* ==========================================================================
