@@ -28,6 +28,9 @@
   const gateFeedback = document.getElementById('gateFeedback');
   const unlockBtn = document.getElementById('unlockWholesaleBtn');
   const unlockLabel = document.getElementById('unlockWholesaleLabel');
+  const waitlistDoneCard = document.getElementById('wholesaleWaitlistDone');
+  const waitlistDoneMessage = document.getElementById('waitlistDoneMessage');
+  const waitlistDoneMeta = document.getElementById('waitlistDoneMeta');
 
   const verifiedBar = document.getElementById('verifiedBusinessBar');
   const verifiedTitle = document.getElementById('verifiedBusinessTitle');
@@ -100,12 +103,40 @@
     }
   }
 
+  function revealWaitlistConfirmation({ leadId, business, message }) {
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      // Ignorar
+    }
+    if (gateCard) gateCard.hidden = true;
+    if (verifiedBar) verifiedBar.hidden = true;
+    if (storeSection) storeSection.hidden = true;
+    if (waitlistDoneCard) waitlistDoneCard.hidden = false;
+    if (waitlistDoneMessage && message) {
+      waitlistDoneMessage.textContent = message;
+    }
+    if (waitlistDoneMeta && business) {
+      waitlistDoneMeta.textContent = `Registro ${leadId || ''} · ${business.businessName} (${business.barrio})`;
+    }
+    waitlistDoneCard?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
   function restoreSessionIfPresent() {
     try {
       const raw = sessionStorage.getItem(SESSION_KEY);
       if (!raw) return false;
       const saved = JSON.parse(raw);
+      if (saved?.waitlistMode) {
+        revealWaitlistConfirmation(saved);
+        return true;
+      }
       if (!saved?.leadId || !saved?.wholesaleToken || !Array.isArray(saved?.packs) || saved.packs.length === 0) {
+        return false;
+      }
+      // Si el portal está en modo lista de espera, no reabrir precios cacheados de sesiones viejas
+      if (waitlistDoneCard) {
+        sessionStorage.removeItem(SESSION_KEY);
         return false;
       }
       state.leadId = saved.leadId;
@@ -365,7 +396,7 @@
         unlockBtn.disabled = true;
         unlockBtn.classList.add('is-loading');
       }
-      if (unlockLabel) unlockLabel.textContent = 'Validando y habilitando lista…';
+      if (unlockLabel) unlockLabel.textContent = 'Registrando tu comercio…';
 
       try {
         const res = await fetch('/api/wholesale-access', {
@@ -375,8 +406,19 @@
         });
         const data = await res.json().catch(() => ({}));
 
-        if (!res.ok || !data.wholesaleToken || !Array.isArray(data.packs)) {
-          showGateError(data.error || 'No pudimos habilitar el acceso mayorista. Intentá nuevamente.');
+        if (!res.ok) {
+          showGateError(data.error || 'No pudimos registrar tu comercio. Intentá nuevamente.');
+          return;
+        }
+
+        if (data.waitlistMode || !data.wholesaleToken || !Array.isArray(data.packs)) {
+          revealWaitlistConfirmation({
+            leadId: data.leadId,
+            business: data.business || payload,
+            message:
+              data.message ||
+              '¡Gracias por anotarte! Próximamente habilitamos la tienda mayorista (+10 docenas) y te vamos a contactar por WhatsApp con prioridad.'
+          });
           return;
         }
 
@@ -394,7 +436,7 @@
           unlockBtn.disabled = false;
           unlockBtn.classList.remove('is-loading');
         }
-        if (unlockLabel) unlockLabel.textContent = 'Ver precios mayoristas y habilitar carrito';
+        if (unlockLabel) unlockLabel.textContent = 'Anotarme en la lista mayorista';
       }
     });
   }

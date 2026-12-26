@@ -35,7 +35,7 @@ export default async function handler(req, res) {
   }
 
   const leadId = generateLeadId();
-  const wholesaleToken = signWholesaleToken(leadId);
+  const wholesaleEnabled = process.env.ENABLE_WHOLESALE_CHECKOUT === 'true';
 
   try {
     const saved = await createWholesaleLead({
@@ -43,20 +43,36 @@ export default async function handler(req, res) {
       ...validation.lead
     });
 
+    const businessPayload = {
+      firstName: saved.first_name,
+      lastName: saved.last_name,
+      businessName: saved.business_name,
+      businessType: saved.business_type,
+      phone: saved.phone,
+      email: saved.email,
+      barrio: saved.barrio,
+      cuit: saved.cuit,
+      socialOrAddress: saved.social_or_address
+    };
+
+    // Modo lanzamiento / lista de espera: captura el lead real en Supabase sin exponer precios ni habilitar compras
+    if (!wholesaleEnabled) {
+      return sendJson(res, 201, {
+        waitlistMode: true,
+        leadId: saved.id,
+        business: businessPayload,
+        message:
+          '¡Gracias por registrarte! Próximamente habilitamos el portal mayorista (+10 docenas). Guardamos los datos de tu comercio para avisarte con prioridad por WhatsApp.'
+      });
+    }
+
+    const wholesaleToken = signWholesaleToken(leadId);
+
     return sendJson(res, 201, {
+      waitlistMode: false,
       leadId: saved.id,
       wholesaleToken,
-      business: {
-        firstName: saved.first_name,
-        lastName: saved.last_name,
-        businessName: saved.business_name,
-        businessType: saved.business_type,
-        phone: saved.phone,
-        email: saved.email,
-        barrio: saved.barrio,
-        cuit: saved.cuit,
-        socialOrAddress: saved.social_or_address
-      },
+      business: businessPayload,
       packs: WHOLESALE_PACKS,
       shipping: getPublicShippingConfig()
     });

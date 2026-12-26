@@ -56,6 +56,16 @@ export default async function handler(req, res) {
     return sendJson(res, 400, { error: validation.error });
   }
 
+  if (
+    validation.draft.order_type === 'wholesale' &&
+    process.env.ENABLE_WHOLESALE_CHECKOUT !== 'true'
+  ) {
+    return sendJson(res, 403, {
+      error:
+        'La tienda mayorista se habilitará próximamente. Dejanos tus datos en la sección Mayorista para avisarte primero.'
+    });
+  }
+
   const orderId = generateOrderId();
   const statusToken = generateStatusToken();
   const baseUrl = resolveBaseUrl(req);
