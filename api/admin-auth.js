@@ -7,6 +7,7 @@
  *  - DELETE : cierra sesión limpiando la cookie
  */
 import {
+  assertSameOriginAdminMutation,
   clearAdminSessionCookie,
   clearFailedLoginAttempts,
   createAdminSessionToken,
@@ -34,6 +35,7 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'DELETE') {
+    if (!assertSameOriginAdminMutation(req, res)) return;
     clearAdminSessionCookie(res, req);
     return sendJson(res, 200, { ok: true });
   }
@@ -41,6 +43,8 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return sendJson(res, 405, { error: 'Método no permitido.' });
   }
+
+  if (!assertSameOriginAdminMutation(req, res)) return;
 
   const clientIp = getClientIp(req);
   if (isLoginRateLimited(clientIp)) {

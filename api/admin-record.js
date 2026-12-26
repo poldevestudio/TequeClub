@@ -5,7 +5,7 @@
  * Permite a la dueña marcar leads como contactados, cambiar el estado de
  * entrega de pedidos pagados y guardar notas internas en Supabase.
  */
-import { requireAdminSession } from '../lib/admin-auth.js';
+import { assertSameOriginAdminMutation, requireAdminSession } from '../lib/admin-auth.js';
 import {
   sanitizeOrderForAdmin,
   sanitizeWholesaleLeadForAdmin,
@@ -18,6 +18,8 @@ export default async function handler(req, res) {
   if (req.method !== 'PATCH') {
     return sendJson(res, 405, { error: 'Método no permitido.' });
   }
+
+  if (!assertSameOriginAdminMutation(req, res)) return;
 
   const session = requireAdminSession(req, res);
   if (!session) return;

@@ -85,26 +85,42 @@ export default async function handler(req, res) {
     }
 
     const mappedStatus = mapMercadoPagoStatus(payment.status);
+    const mpStatus = String(payment.status || '').toLowerCase();
 
-    if (order.status === 'paid' && mappedStatus === 'paid') {
-      return sendJson(res, 200, { received: true, idempotent: true, status: 'paid' });
+    // Protección contra webhooks atrasados/fuera de orden: nunca degradar un pedido ya pago
+    // salvo devolución explícita (refunded / charged_back).
+    if (order.status === 'paid') {
+      if (mappedStatus === 'paid') {
+        return sendJson(res, 200, { received: true, idempotent: true, status: 'paid' });
+      }
+      if (mpStatus !== 'refunded' && mpStatus !== 'charged_back') {
+        console.info('[mp-webhook] Ignorado cambio fuera de orden sobre orden paga:', {
+          orderId: order.id,
+          incomingMpStatus: mpStatus
+        });
+        return sendJson(res, 200, { received: true, idempotent: true, status: 'paid' });
+      }
     }
 
+    const shouldNotifyOwner = mappedStatus === 'paid' && !order.owner_notified_at;
+    const nowIso = new Date().toISOString();
     const patch = {
       status: mappedStatus,
       mp_payment_id: String(payment.id),
-      mp_payment_status: String(payment.status || '')
+      mp_payment_status: mpStatus
     };
 
     if (mappedStatus === 'paid' && !order.paid_at) {
-      patch.paid_at = payment.date_approved || new Date().toISOString();
+      patch.paid_at = payment.date_approved || nowIso;
+    }
+    if (shouldNotifyOwner) {
+      patch.owner_notified_at = nowIso;
     }
 
     const updatedOrder = await updateOrder(order.id, patch);
 
-    if (mappedStatus === 'paid' && updatedOrder && !order.owner_notified_at) {
+    if (shouldNotifyOwner && updatedOrder) {
       await notifyOwnerOrderPaid(updatedOrder);
-      await updateOrder(order.id, { owner_notified_at: new Date().toISOString() });
     }
 
     return sendJson(res, 200, {

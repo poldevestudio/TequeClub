@@ -20,6 +20,17 @@ function resolveBaseUrl(req) {
   if (raw) {
     return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
   }
+  if (process.env.VERCEL === '1') {
+    const vercelHost = String(
+      process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || ''
+    )
+      .trim()
+      .replace(/^https?:\/\//i, '')
+      .replace(/\/+$/, '');
+    if (vercelHost) {
+      return `https://${vercelHost}`;
+    }
+  }
   const proto = req.headers['x-forwarded-proto'] || 'http';
   const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000';
   return `${proto}://${host}`;

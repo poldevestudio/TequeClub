@@ -85,3 +85,8 @@ create unique index if not exists idx_orders_mp_payment_id
 
 -- Seguridad: habilitar RLS sin políticas públicas (solo accede el backend con service_role)
 alter table public.orders enable row level security;
+
+-- Permisos explícitos para el rol backend service_role (requerido en proyectos nuevos de Supabase)
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.wholesale_leads to service_role;
+grant select, insert, update, delete on public.orders to service_role;
