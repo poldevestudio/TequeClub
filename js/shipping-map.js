@@ -192,6 +192,7 @@
 
   const ARCGIS_GEOCODE_BASE =
     'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer';
+  const NOMINATIM_SEARCH_URL = 'https://nominatim.openstreetmap.org/search';
 
   function fetchWithTimeout(url, { timeoutMs = 5000, signal = null } = {}) {
     const controller = new AbortController();
@@ -561,22 +562,184 @@
     };
   };
 
+  function extractCoordsFromText(text) {
+    const str = String(text || '').trim();
+    // Soporta coordenadas pegadas ("-34.4442, -58.8665") o links largos de Google Maps ("@-34.4442,-58.8665" / "!3d-34.4442!4d-58.8665")
+    const bangMatch = str.match(/!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,2}\.\d{3,})/);
+    if (bangMatch) {
+      return { lat: Number(bangMatch[1]), lng: Number(bangMatch[2]) };
+    }
+    const plainMatch = str.match(/(-3[2-6]\.\d{3,})\s*,\s*(-5[6-9]\.\d{3,})/);
+    if (plainMatch) {
+      return { lat: Number(plainMatch[1]), lng: Number(plainMatch[2]) };
+    }
+    return null;
+  }
+
+  function formatNominatimResult(item, typedQuery) {
+    const addr = item?.address || {};
+    const road = addr.road || addr.pedestrian || addr.residential || addr.neighbourhood || item.name || '';
+    const houseNumFromOsm = addr.house_number || '';
+    const locality =
+      addr.suburb ||
+      addr.neighbourhood ||
+      addr.town ||
+      addr.village ||
+      addr.city ||
+      addr.municipality ||
+      addr.state_district ||
+      '';
+
+    // Si OSM devolvió la calle sin altura pero el usuario escribió un número (ej. "Valentin gomez 695"), lo conservamos
+    const typedNumMatch = String(typedQuery || '').match(/\b(\d{1,5})\b/);
+    const houseNum = houseNumFromOsm || (road && typedNumMatch ? typedNumMatch[1] : '');
+
+    let streetPart = road;
+    if (road && houseNum && !road.includes(houseNum)) {
+      streetPart = `${road} ${houseNum}`;
+    }
+
+    const cleanLocality = String(locality || '').replace(/^Partido del?\s+/i, '').trim();
+    const label = streetPart
+      ? cleanLocality && !normalizeSearchText(streetPart).includes(normalizeSearchText(cleanLocality))
+        ? `${streetPart}, ${cleanLocality}`
+        : streetPart
+      : cleanArgentinaAddressLabel(item.display_name || typedQuery);
+
+    return {
+      source: 'osm',
+      rawText: item.display_name || label,
+      label: label.trim(),
+      city: cleanLocality,
+      lat: Number(item.lat),
+      lng: Number(item.lon),
+      magicKey: ''
+    };
+  }
+
   /**
-   * Autocompletado instantáneo tipo Google Maps usando ArcGIS World Geocoder
-   * (sin API key, tolerante a errores de tipeo y acotado a Matheu/Escobar/Zona Norte).
+   * Búsqueda en OpenStreetMap (Nominatim) acotada estrictamente al cuadrante
+   * de Matheu / Escobar / Pilar / Maschwitz. Complementa a ArcGIS para calles
+   * chicas o con doble nombre en Zona Norte (ej. Valentín Gómez en La Lonja).
+   */
+  async function fetchNominatimZonaNorte(query, barrioLabel, cfg, signal) {
+    const clean = String(query || '').trim();
+    if (clean.length < 3) return [];
+
+    const b = cfg.bounds;
+    const south = Math.min(Number(b.south) || -34.458, -34.48);
+    const north = Math.max(Number(b.north) || -34.28, -34.27);
+    const west = Math.min(Number(b.west) || -58.96, -58.98);
+    const east = Math.max(Number(b.east) || -58.69, -58.68);
+    const viewbox = `${west},${north},${east},${south}`;
+
+    const runQuery = async (qText) => {
+      const params = new URLSearchParams({
+        format: 'json',
+        addressdetails: '1',
+        'accept-language': 'es',
+        countrycodes: 'ar',
+        bounded: '1',
+        viewbox,
+        limit: '5',
+        q: qText
+      });
+      const res = await fetchWithTimeout(`${NOMINATIM_SEARCH_URL}?${params.toString()}`, {
+        timeoutMs: 4500,
+        signal
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      if (!Array.isArray(data)) return [];
+      return data
+        .filter((item) => item && Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lon)))
+        .map((item) => formatNominatimResult(item, clean));
+    };
+
+    try {
+      const hasLocality =
+        /(matheu|escobar|maschwitz|zelaya|pilar|savio|lagomarsino|loma verde|cazador|puertos|sebasti[aá]n|campo chico|lonja|viso|alberti)/i.test(
+          clean
+        );
+      const queryWithBarrio =
+        !hasLocality && barrioLabel && !/otro barrio/i.test(barrioLabel)
+          ? `${clean}, ${barrioLabel.split(/[/(]/)[0].trim()}`
+          : clean;
+
+      let results = await runQuery(queryWithBarrio);
+      // Si con el barrio agregado no devolvió nada (ej. eligió otro barrio antes), probamos solo la calle dentro de Zona Norte
+      if (results.length === 0 && queryWithBarrio !== clean && !signal?.aborted) {
+        results = await runQuery(clean);
+      }
+      return results;
+    } catch {
+      return [];
+    }
+  }
+
+  function mergeHybridSuggestions(arcgisList, osmList, barrioLabel) {
+    const merged = [];
+    const seen = new Set();
+    const normBarrio = normalizeSearchText(String(barrioLabel || '').split(/[/(]/)[0]);
+
+    const pushUnique = (item) => {
+      if (!item || !item.label) return;
+      const key = normalizeSearchText(item.label).replace(/^calle\s+/, '');
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      merged.push(item);
+    };
+
+    // Intercalamos dando prioridad a coincidencias del barrio elegido si existe
+    const all = [...arcgisList, ...osmList];
+    if (normBarrio && normBarrio.length >= 4 && !/otro barrio/.test(normBarrio)) {
+      all.sort((a, b) => {
+        const aMatch = normalizeSearchText(a.label).includes(normBarrio) ? 0 : 1;
+        const bMatch = normalizeSearchText(b.label).includes(normBarrio) ? 0 : 1;
+        return aMatch - bMatch;
+      });
+    }
+
+    for (const item of all) {
+      pushUnique(item);
+      if (merged.length >= 6) break;
+    }
+    return merged;
+  }
+
+  /**
+   * Autocompletado híbrido GRATIS (ArcGIS World Geocoder + OpenStreetMap Nominatim):
+   *  - ArcGIS aporta rapidez, alturas exactas y tolerancia a errores de tipeo.
+   *  - Nominatim (OSM) acotado a Zona Norte encuentra calles chicas o con nombres
+   *    locales que no figuran en Esri (ej. Valentín Gómez en La Lonja / Pilar).
    */
   async function fetchLiveSuggestions(query, barrioLabel, cfg, signal) {
     const clean = String(query || '').trim();
     if (clean.length < 3) return [];
 
+    // Si pegó coordenadas o link de Google Maps con coords, sugerirlo directo
+    const pastedCoords = extractCoordsFromText(clean);
+    if (pastedCoords) {
+      return [
+        {
+          source: 'coords',
+          rawText: clean,
+          label: `Ubicación por coordenadas (${pastedCoords.lat.toFixed(5)}, ${pastedCoords.lng.toFixed(5)})`,
+          lat: pastedCoords.lat,
+          lng: pastedCoords.lng,
+          magicKey: ''
+        }
+      ];
+    }
+
     const b = cfg.bounds;
     const hasLocalityInQuery =
-      /(matheu|escobar|maschwitz|zelaya|pilar|savio|lagomarsino|loma verde|cazador|puertos|sebasti[aá]n|campo chico)/i.test(
+      /(matheu|escobar|maschwitz|zelaya|pilar|savio|lagomarsino|loma verde|cazador|puertos|sebasti[aá]n|campo chico|lonja|viso|alberti)/i.test(
         clean
       );
     const searchText =
       !hasLocalityInQuery && barrioLabel && !/otro barrio/i.test(barrioLabel)
-        ? `${clean}, ${barrioLabel}`
+        ? `${clean}, ${barrioLabel.split(/[/(]/)[0].trim()}`
         : clean;
 
     const params = new URLSearchParams({
@@ -585,41 +748,67 @@
       countryCode: 'ARG',
       location: `${cfg.origin.lng},${cfg.origin.lat}`,
       searchExtent: `${b.west},${b.south},${b.east},${b.north}`,
-      maxSuggestions: '5'
+      maxSuggestions: '4'
     });
 
-    try {
-      const res = await fetchWithTimeout(`${ARCGIS_GEOCODE_BASE}/suggest?${params.toString()}`, {
-        timeoutMs: 4500,
-        signal
-      });
-      if (!res.ok) return [];
-      const data = await res.json();
-      const raw = Array.isArray(data?.suggestions) ? data.suggestions : [];
-      return raw
-        .filter((s) => s && s.text && !s.isCollection)
-        .map((s) => ({
-          rawText: s.text,
-          label: cleanArgentinaAddressLabel(s.text),
-          magicKey: s.magicKey || ''
-        }));
-    } catch {
-      return [];
-    }
+    const arcgisPromise = (async () => {
+      try {
+        const res = await fetchWithTimeout(`${ARCGIS_GEOCODE_BASE}/suggest?${params.toString()}`, {
+          timeoutMs: 4200,
+          signal
+        });
+        if (!res.ok) return [];
+        const data = await res.json();
+        const raw = Array.isArray(data?.suggestions) ? data.suggestions : [];
+        return raw
+          .filter((s) => s && s.text && !s.isCollection)
+          .map((s) => ({
+            source: 'arcgis',
+            rawText: s.text,
+            label: cleanArgentinaAddressLabel(s.text),
+            magicKey: s.magicKey || ''
+          }));
+      } catch {
+        return [];
+      }
+    })();
+
+    const osmPromise = fetchNominatimZonaNorte(clean, barrioLabel, cfg, signal);
+
+    const [arcgisRes, osmRes] = await Promise.allSettled([arcgisPromise, osmPromise]);
+    const arcgisList = arcgisRes.status === 'fulfilled' ? arcgisRes.value : [];
+    const osmList = osmRes.status === 'fulfilled' ? osmRes.value : [];
+
+    return mergeHybridSuggestions(arcgisList, osmList, barrioLabel);
   }
 
   /**
    * Resuelve una sugerencia (vía magicKey) o una búsqueda manual a coordenadas exactas.
+   * Combina ArcGIS + Nominatim (OSM) y prioriza resultados realmente cercanos a Zona Norte.
    */
   async function resolveAddressToCoords(text, magicKey, barrioLabel, cfg, signal) {
+    const pastedCoords = extractCoordsFromText(text);
+    if (pastedCoords) {
+      return [
+        {
+          label: `${pastedCoords.lat.toFixed(5)}, ${pastedCoords.lng.toFixed(5)}`,
+          city: '',
+          lat: pastedCoords.lat,
+          lng: pastedCoords.lng,
+          score: 100,
+          needsReverseLabel: true
+        }
+      ];
+    }
+
     const b = cfg.bounds;
     const hasLocalityInText =
-      /(matheu|escobar|maschwitz|zelaya|pilar|savio|lagomarsino|loma verde|cazador|puertos|sebasti[aá]n|campo chico|buenos aires)/i.test(
+      /(matheu|escobar|maschwitz|zelaya|pilar|savio|lagomarsino|loma verde|cazador|puertos|sebasti[aá]n|campo chico|lonja|viso|alberti|buenos aires)/i.test(
         text
       );
     const singleLine =
       !magicKey && !hasLocalityInText && barrioLabel && !/otro barrio/i.test(barrioLabel)
-        ? `${text}, ${barrioLabel}, Buenos Aires`
+        ? `${text}, ${barrioLabel.split(/[/(]/)[0].trim()}, Buenos Aires`
         : text;
 
     const params = new URLSearchParams({
@@ -633,26 +822,55 @@
     });
     if (magicKey) params.set('magicKey', magicKey);
 
-    try {
-      const res = await fetchWithTimeout(
-        `${ARCGIS_GEOCODE_BASE}/findAddressCandidates?${params.toString()}`,
-        { timeoutMs: 5500, signal }
-      );
-      if (!res.ok) return [];
-      const data = await res.json();
-      const candidates = Array.isArray(data?.candidates) ? data.candidates : [];
-      return candidates
-        .filter((c) => c?.location && Number.isFinite(c.location.y) && Number.isFinite(c.location.x))
-        .map((c) => ({
-          label: cleanArgentinaAddressLabel(c.address || text),
-          city: c.attributes?.City || c.attributes?.Neighborhood || c.attributes?.Subregion || '',
-          lat: Number(c.location.y),
-          lng: Number(c.location.x),
-          score: Number(c.score || 0)
-        }));
-    } catch {
-      return [];
+    const arcgisPromise = (async () => {
+      try {
+        const res = await fetchWithTimeout(
+          `${ARCGIS_GEOCODE_BASE}/findAddressCandidates?${params.toString()}`,
+          { timeoutMs: 5000, signal }
+        );
+        if (!res.ok) return [];
+        const data = await res.json();
+        const candidates = Array.isArray(data?.candidates) ? data.candidates : [];
+        return candidates
+          .filter((c) => c?.location && Number.isFinite(c.location.y) && Number.isFinite(c.location.x))
+          .map((c) => ({
+            source: 'arcgis',
+            label: cleanArgentinaAddressLabel(c.address || text),
+            city: c.attributes?.City || c.attributes?.Neighborhood || c.attributes?.Subregion || '',
+            lat: Number(c.location.y),
+            lng: Number(c.location.x),
+            score: Number(c.score || 0)
+          }));
+      } catch {
+        return [];
+      }
+    })();
+
+    // Si hay magicKey (clic directo en sugerencia ArcGIS), basta con ArcGIS
+    if (magicKey) {
+      return arcgisPromise;
     }
+
+    const osmPromise = fetchNominatimZonaNorte(text, barrioLabel, cfg, signal);
+    const [arcgisRes, osmRes] = await Promise.allSettled([arcgisPromise, osmPromise]);
+    const arcgisCandidates = arcgisRes.status === 'fulfilled' ? arcgisRes.value : [];
+    const osmCandidates = osmRes.status === 'fulfilled' ? osmRes.value : [];
+
+    // Priorizar candidatos que realmente caigan en Zona Norte (<= 22 km de Matheu)
+    // para evitar que ArcGIS devuelva coincidencias lejanas (Moreno, Florencio Varela, etc.)
+    const withDist = [...arcgisCandidates, ...osmCandidates].map((c) => ({
+      ...c,
+      distKm: haversineKm(cfg.origin.lat, cfg.origin.lng, c.lat, c.lng)
+    }));
+
+    const localCandidates = withDist.filter((c) => c.distKm <= 22);
+    if (localCandidates.length > 0) {
+      localCandidates.sort((a, b) => a.distKm - b.distKm);
+      return localCandidates;
+    }
+
+    withDist.sort((a, b) => a.distKm - b.distKm);
+    return withDist;
   }
 
   window.createTequeShippingWidget = function createTequeShippingWidget(opts) {
@@ -943,8 +1161,11 @@
         }
 
         if (Number.isFinite(lat) && Number.isFinite(lng)) {
-          autoSelectBarrioFromText(item.label, city, lat, lng);
-          placePin(lat, lng, { pan: false });
+          const isPastedCoords = item.source === 'coords';
+          if (!isPastedCoords) {
+            autoSelectBarrioFromText(item.label, city, lat, lng);
+          }
+          placePin(lat, lng, { pan: false, syncAddress: isPastedCoords });
           const inRange = Boolean(state.quote?.ok);
           expandAndFocusMap(lat, lng, inRange ? 15 : 12);
         } else if (statusBox) {
@@ -1111,11 +1332,13 @@
         const candidates = await resolveAddressToCoords(q, '', state.barrio, config, activeAbort.signal);
         if (candidates.length > 0) {
           const best = candidates[0];
-          if (addressInput) addressInput.value = best.label;
-          state.address = best.label;
-          autoSelectBarrioFromText(best.label, best.city, best.lat, best.lng);
+          if (!best.needsReverseLabel) {
+            if (addressInput) addressInput.value = best.label;
+            state.address = best.label;
+            autoSelectBarrioFromText(best.label, best.city, best.lat, best.lng);
+          }
           renderSuggestions([]);
-          placePin(best.lat, best.lng, { pan: false });
+          placePin(best.lat, best.lng, { pan: false, syncAddress: Boolean(best.needsReverseLabel) });
           expandAndFocusMap(best.lat, best.lng, state.quote?.ok ? 15 : 12);
         } else {
           renderSuggestions([]);
@@ -1219,7 +1442,7 @@
               activeAbort.signal
             );
             renderSuggestions(results);
-          }, 240);
+          }, 320);
         } else {
           renderSuggestions([]);
         }
