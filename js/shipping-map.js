@@ -220,6 +220,347 @@
       .trim();
   }
 
+  function normalizeSearchText(text) {
+    return String(text || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  /**
+   * Reverse geocoding en vivo con ArcGIS World Geocoder al arrastrar o tocar el pin
+   * en el mapa, devolviendo calle/altura y localidad real sin mostrar nombres de comercios sueltos.
+   */
+  async function reverseGeocodeCoords(lat, lng, signal) {
+    const params = new URLSearchParams({
+      f: 'json',
+      location: `${Number(lng).toFixed(6)},${Number(lat).toFixed(6)}`,
+      langCode: 'es'
+    });
+
+    try {
+      const res = await fetchWithTimeout(
+        `${ARCGIS_GEOCODE_BASE}/reverseGeocode?${params.toString()}`,
+        { timeoutMs: 4500, signal }
+      );
+      if (!res.ok) return null;
+      const data = await res.json();
+      const a = data?.address;
+      if (!a) return null;
+
+      const neighborhood = String(a.Neighborhood || '').trim();
+      const district = String(a.District || '').trim();
+      const city = String(a.City || '').trim();
+      const subregion = String(a.Subregion || '').trim();
+      const locality = neighborhood || district || city || subregion || '';
+
+      const rawStreet = String(a.Address || '').trim();
+      const fallbackLabel = cleanArgentinaAddressLabel(a.LongLabel || a.Match_addr || a.ShortLabel || '');
+
+      let addressLabel = '';
+      if (rawStreet) {
+        const normStreet = normalizeSearchText(rawStreet);
+        const normLoc = normalizeSearchText(locality);
+        addressLabel =
+          locality && normLoc && !normStreet.includes(normLoc)
+            ? `${rawStreet}, ${locality}`
+            : rawStreet;
+      } else {
+        addressLabel = fallbackLabel || locality;
+      }
+
+      return {
+        addressLabel: addressLabel.trim(),
+        streetPart: rawStreet,
+        locality,
+        neighborhood,
+        district,
+        city,
+        subregion,
+        longLabel: fallbackLabel
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Resuelve el nombre de localidad o barrio cerrado más preciso a partir de
+   * coordenadas + metadatos de geocoding (reverse o forward).
+   */
+  function matchBestBarrioForPoint(cfg, { lat, lng, label = '', neighborhood = '', district = '', city = '', subregion = '' }) {
+    const presets = (cfg.presets || []).filter((p) => p.id !== 'otro-zona-norte');
+
+    // 1. Si el pin cayó dentro/muy cerca de un barrio cerrado / country conocido (< 1.2 km)
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      let nearestCountry = null;
+      let nearestDist = Infinity;
+      for (const p of presets) {
+        if (!p.isCountry) continue;
+        const d = haversineKm(lat, lng, p.lat, p.lng);
+        if (d < 1.2 && d < nearestDist) {
+          nearestDist = d;
+          nearestCountry = p;
+        }
+      }
+      if (nearestCountry) return { label: nearestCountry.label, preset: nearestCountry };
+    }
+
+    // 2. Coincidencia textual priorizando campos específicos (neighborhood/district antes que city)
+    const prioritizedHints = [neighborhood, district, city, label].filter(Boolean);
+    for (const hint of prioritizedHints) {
+      const normHint = normalizeSearchText(hint);
+      if (!normHint) continue;
+      const matched = presets.find((p) => {
+        const baseName = normalizeSearchText(p.label.split(/[/(]/)[0]);
+        if (baseName.length < 4) return false;
+        return normHint.includes(baseName) || baseName.includes(normHint);
+      });
+      if (matched) return { label: matched.label, preset: matched };
+    }
+
+    // 3. Si es una localidad real que no está en nuestros presets (ej: Pilar, Fátima, Garín)
+    const fallbackLocality = String(neighborhood || district || city || subregion || '').trim();
+    if (fallbackLocality) {
+      return { label: fallbackLocality, preset: null };
+    }
+
+    return { label: '', preset: null };
+  }
+
+  /**
+   * Sugerencias remotas de barrios/localidades vía ArcGIS para barrios cerrados
+   * o localidades que no figuren en la lista pre-cargada.
+   */
+  async function fetchRemoteBarrioSuggestions(query, cfg, signal) {
+    const clean = String(query || '').trim();
+    if (clean.length < 3) return [];
+    const b = cfg.bounds;
+    const params = new URLSearchParams({
+      f: 'json',
+      text: clean,
+      countryCode: 'ARG',
+      category: 'Populated Place,Neighborhood,POI',
+      location: `${cfg.origin.lng},${cfg.origin.lat}`,
+      searchExtent: `${b.west},${b.south},${b.east},${b.north}`,
+      maxSuggestions: '4'
+    });
+    try {
+      const res = await fetchWithTimeout(`${ARCGIS_GEOCODE_BASE}/suggest?${params.toString()}`, {
+        timeoutMs: 4000,
+        signal
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      const raw = Array.isArray(data?.suggestions) ? data.suggestions : [];
+      return raw
+        .filter((s) => s && s.text && !s.isCollection)
+        .map((s) => ({
+          source: 'arcgis',
+          rawText: s.text,
+          label: cleanArgentinaAddressLabel(s.text),
+          magicKey: s.magicKey || '',
+          isCountry: /country|barrio cerrado|club de campo|haras|cant[oó]n|puertos|lagoon|pilar del este|san sebasti/i.test(
+            s.text
+          )
+        }));
+    } catch {
+      return [];
+    }
+  }
+
+  function buildPresetBarrioSuggestions(query, cfg) {
+    const normQ = normalizeSearchText(query);
+    const presets = (cfg.presets || []).filter((p) => p.id !== 'otro-zona-norte');
+
+    const mapped = presets.map((p) => {
+      const previewQuote = evaluateClientShipping(cfg, {
+        lat: p.lat,
+        lng: p.lng,
+        totalDozens: 1,
+        orderType: 'retail',
+        deliveryMode: 'envio'
+      });
+      const ringTag = previewQuote.ok
+        ? previewQuote.feeArs === 0
+          ? `${previewQuote.ringName} · Gratis`
+          : `${previewQuote.ringName} · ${formatARS(previewQuote.baseFeeArs)}`
+        : 'Consultar';
+      return {
+        source: 'preset',
+        id: p.id,
+        label: p.label,
+        lat: p.lat,
+        lng: p.lng,
+        isCountry: Boolean(p.isCountry),
+        ringTag,
+        ringColor: previewQuote.ringColor || '#1F8A4C',
+        normLabel: normalizeSearchText(p.label)
+      };
+    });
+
+    if (!normQ) return mapped;
+
+    return mapped
+      .filter((item) => item.normLabel.includes(normQ))
+      .sort((a, b) => {
+        const aStarts = a.normLabel.startsWith(normQ) ? 0 : 1;
+        const bStarts = b.normLabel.startsWith(normQ) ? 0 : 1;
+        return aStarts - bStarts;
+      });
+  }
+
+  /**
+   * Helper liviano para convertir cualquier campo de Localidad/Barrio en un
+   * input buscable con sugerencias en vivo (reutilizado en pedido y registro mayorista).
+   */
+  window.attachTequeBarrioAutocomplete = function attachTequeBarrioAutocomplete({
+    inputEl,
+    listEl,
+    config = DEFAULT_SHIPPING_CONFIG,
+    showRingTags = true,
+    onSelect = null,
+    onInput = null
+  }) {
+    if (!inputEl || !listEl) return null;
+    let activeConfig = config || DEFAULT_SHIPPING_CONFIG;
+    let items = [];
+    let activeIdx = -1;
+    let remoteTimer = null;
+    let remoteAbort = null;
+
+    function escapeHtmlLocal(text) {
+      const div = document.createElement('div');
+      div.textContent = String(text || '');
+      return div.innerHTML;
+    }
+
+    function render(list) {
+      items = Array.isArray(list) ? list : [];
+      activeIdx = -1;
+      if (items.length === 0) {
+        listEl.hidden = true;
+        listEl.innerHTML = '';
+        return;
+      }
+
+      listEl.innerHTML = items
+        .map((item, idx) => {
+          const rightTag =
+            showRingTags && item.ringTag
+              ? `<span class="sugg-ring-tag"><i class="ring-dot" style="background:${item.ringColor || '#1F8A4C'}"></i>${escapeHtmlLocal(item.ringTag)}</span>`
+              : item.source === 'arcgis'
+                ? '<span class="sugg-ring-tag">Mapa</span>'
+                : '';
+          return `
+            <li>
+              <button type="button" class="shipping-suggestion-btn sugg-barrio-row" data-barrio-idx="${idx}">
+                <span class="sugg-barrio-main">
+                  <span class="sugg-pin" aria-hidden="true">${item.source === 'preset' ? '📍' : '🔎'}</span>
+                  <span>${escapeHtmlLocal(item.label)}</span>
+                </span>
+                ${rightTag}
+              </button>
+            </li>
+          `;
+        })
+        .join('');
+      listEl.hidden = false;
+
+      listEl.querySelectorAll('.shipping-suggestion-btn').forEach((btn) => {
+        btn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          choose(items[Number(btn.dataset.barrioIdx)]);
+        });
+      });
+    }
+
+    function highlight() {
+      listEl.querySelectorAll('.shipping-suggestion-btn').forEach((btn, i) => {
+        btn.classList.toggle('is-active', i === activeIdx);
+      });
+    }
+
+    function choose(item) {
+      if (!item) return;
+      inputEl.value = item.label;
+      render([]);
+      if (typeof onSelect === 'function') onSelect(item);
+    }
+
+    function triggerSuggestions(query, { allowRemote = true } = {}) {
+      clearTimeout(remoteTimer);
+      if (remoteAbort) remoteAbort.abort();
+
+      const localMatches = buildPresetBarrioSuggestions(query, activeConfig);
+      render(localMatches);
+
+      const clean = String(query || '').trim();
+      if (allowRemote && clean.length >= 3 && localMatches.length < 4) {
+        remoteTimer = setTimeout(async () => {
+          remoteAbort = new AbortController();
+          const remoteMatches = await fetchRemoteBarrioSuggestions(clean, activeConfig, remoteAbort.signal);
+          if (remoteAbort.signal.aborted) return;
+          const seen = new Set(localMatches.map((m) => normalizeSearchText(m.label)));
+          const merged = [
+            ...localMatches,
+            ...remoteMatches.filter((r) => !seen.has(normalizeSearchText(r.label)))
+          ];
+          if (document.activeElement === inputEl) {
+            render(merged);
+          }
+        }, 230);
+      }
+    }
+
+    inputEl.addEventListener('focus', () => {
+      triggerSuggestions(inputEl.value, { allowRemote: false });
+    });
+
+    inputEl.addEventListener('input', () => {
+      if (typeof onInput === 'function') onInput(inputEl.value.trim());
+      triggerSuggestions(inputEl.value, { allowRemote: true });
+    });
+
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' && items.length > 0) {
+        e.preventDefault();
+        activeIdx = (activeIdx + 1) % items.length;
+        highlight();
+        return;
+      }
+      if (e.key === 'ArrowUp' && items.length > 0) {
+        e.preventDefault();
+        activeIdx = (activeIdx - 1 + items.length) % items.length;
+        highlight();
+        return;
+      }
+      if (e.key === 'Escape') {
+        render([]);
+        return;
+      }
+      if (e.key === 'Enter' && items.length > 0) {
+        e.preventDefault();
+        choose(activeIdx >= 0 ? items[activeIdx] : items[0]);
+      }
+    });
+
+    inputEl.addEventListener('blur', () => {
+      setTimeout(() => render([]), 180);
+    });
+
+    return {
+      updateConfig(nextConfig) {
+        if (nextConfig) activeConfig = nextConfig;
+      },
+      close() {
+        render([]);
+      }
+    };
+  };
+
   /**
    * Autocompletado instantáneo tipo Google Maps usando ArcGIS World Geocoder
    * (sin API key, tolerante a errores de tipeo y acotado a Matheu/Escobar/Zona Norte).
@@ -319,6 +660,10 @@
     const orderType = opts.orderType === 'wholesale' ? 'wholesale' : 'retail';
 
     const barrioSelect = document.getElementById(opts.barrioSelectId);
+    const barrioSuggestionsList = opts.barrioSuggestionsListId
+      ? document.getElementById(opts.barrioSuggestionsListId)
+      : null;
+    const isBarrioSelectTag = barrioSelect?.tagName === 'SELECT';
     const addressInput = document.getElementById(opts.addressInputId);
     const searchBtn = document.getElementById(opts.searchBtnId);
     const suggestionsList = document.getElementById(opts.suggestionsListId);
@@ -344,11 +689,16 @@
     let ringLayers = [];
     let searchTimer = null;
     let activeAbort = null;
+    let reverseAbort = null;
+    let barrioAutocomplete = null;
     let currentSuggestions = [];
     let activeSuggestionIdx = -1;
 
     function populateBarrioSelect() {
-      if (!barrioSelect) return;
+      if (!barrioSelect || !isBarrioSelectTag) {
+        if (barrioAutocomplete) barrioAutocomplete.updateConfig(config);
+        return;
+      }
       const currentVal = barrioSelect.value;
       const optionsHtml = [
         '<option value="">Elegí tu localidad o barrio cerrado…</option>',
@@ -432,9 +782,9 @@
 
       drawRingsOnMap();
 
-      // Tocar en cualquier punto del mapa coloca o mueve el pin
+      // Tocar en cualquier punto del mapa coloca o mueve el pin y actualiza la dirección
       map.on('click', (e) => {
-        placePin(e.latlng.lat, e.latlng.lng, { pan: false });
+        placePin(e.latlng.lat, e.latlng.lng, { pan: false, syncAddress: true });
       });
     }
 
@@ -447,7 +797,62 @@
       });
     }
 
-    function placePin(lat, lng, { pan = true, zoom = null } = {}) {
+    function setBarrioValueUI(label, isCountry = false) {
+      if (!label) return;
+      state.barrio = label;
+      if (barrioSelect) {
+        if (isBarrioSelectTag) {
+          const hasOption = Array.from(barrioSelect.options).some((o) => o.value === label);
+          barrioSelect.value = hasOption ? label : 'Otro barrio de la zona';
+          state.barrio = barrioSelect.value;
+        } else {
+          barrioSelect.value = label;
+        }
+      }
+      if (lotField) {
+        lotField.classList.toggle('is-highlighted', Boolean(isCountry));
+      }
+    }
+
+    async function syncAddressFromPin(lat, lng) {
+      if (reverseAbort) reverseAbort.abort();
+      reverseAbort = new AbortController();
+      const { signal } = reverseAbort;
+
+      if (addressInput) addressInput.classList.add('is-resolving');
+      if (barrioSelect) barrioSelect.classList.add('is-resolving');
+
+      try {
+        const rev = await reverseGeocodeCoords(lat, lng, signal);
+        if (signal.aborted || !rev) return;
+
+        if (rev.addressLabel) {
+          state.address = rev.addressLabel;
+          if (addressInput) addressInput.value = rev.addressLabel;
+        }
+
+        const matchedBarrio = matchBestBarrioForPoint(config, {
+          lat,
+          lng,
+          label: rev.longLabel,
+          neighborhood: rev.neighborhood,
+          district: rev.district,
+          city: rev.city,
+          subregion: rev.subregion
+        });
+
+        if (matchedBarrio.label) {
+          setBarrioValueUI(matchedBarrio.label, Boolean(matchedBarrio.preset?.isCountry));
+        }
+
+        recomputeQuote();
+      } finally {
+        if (addressInput) addressInput.classList.remove('is-resolving');
+        if (barrioSelect) barrioSelect.classList.remove('is-resolving');
+      }
+    }
+
+    function placePin(lat, lng, { pan = true, zoom = null, syncAddress = false } = {}) {
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
       state.lat = Math.round(lat * 1e6) / 1e6;
       state.lng = Math.round(lng * 1e6) / 1e6;
@@ -466,6 +871,7 @@
             state.lat = Math.round(pos.lat * 1e6) / 1e6;
             state.lng = Math.round(pos.lng * 1e6) / 1e6;
             recomputeQuote();
+            syncAddressFromPin(state.lat, state.lng);
           });
         } else {
           marker.setLatLng([state.lat, state.lng]);
@@ -477,6 +883,9 @@
       }
 
       recomputeQuote();
+      if (syncAddress) {
+        syncAddressFromPin(state.lat, state.lng);
+      }
     }
 
     function expandAndFocusMap(lat, lng, zoom = 15) {
@@ -493,17 +902,16 @@
       }
     }
 
-    function autoSelectBarrioFromText(label, cityHint) {
-      if (!barrioSelect || barrioSelect.value) return;
-      const haystack = `${label || ''} ${cityHint || ''}`.toLowerCase();
-      const matched = config.presets.find((p) => {
-        if (p.id === 'otro-zona-norte') return false;
-        const firstWord = p.label.toLowerCase().split(/[/(]/)[0].trim();
-        return firstWord.length >= 4 && haystack.includes(firstWord);
+    function autoSelectBarrioFromText(label, cityHint, lat = null, lng = null) {
+      const matched = matchBestBarrioForPoint(config, {
+        lat,
+        lng,
+        label,
+        city: cityHint
       });
-      const target = matched ? matched.label : 'Otro barrio de la zona';
-      barrioSelect.value = target;
-      state.barrio = target;
+      if (matched.label) {
+        setBarrioValueUI(matched.label, Boolean(matched.preset?.isCountry));
+      }
     }
 
     async function selectSuggestion(item) {
@@ -535,7 +943,7 @@
         }
 
         if (Number.isFinite(lat) && Number.isFinite(lng)) {
-          autoSelectBarrioFromText(item.label, city);
+          autoSelectBarrioFromText(item.label, city, lat, lng);
           placePin(lat, lng, { pan: false });
           const inRange = Boolean(state.quote?.ok);
           expandAndFocusMap(lat, lng, inRange ? 15 : 12);
@@ -705,7 +1113,7 @@
           const best = candidates[0];
           if (addressInput) addressInput.value = best.label;
           state.address = best.label;
-          autoSelectBarrioFromText(best.label, best.city);
+          autoSelectBarrioFromText(best.label, best.city, best.lat, best.lng);
           renderSuggestions([]);
           placePin(best.lat, best.lng, { pan: false });
           expandAndFocusMap(best.lat, best.lng, state.quote?.ok ? 15 : 12);
@@ -728,7 +1136,46 @@
       }
     }
 
-    if (barrioSelect) {
+    async function applyBarrioSelection(item) {
+      if (!item) return;
+      const prevLat = state.lat;
+      const prevLng = state.lng;
+      setBarrioValueUI(item.label, Boolean(item.isCountry));
+
+      let lat = item.lat;
+      let lng = item.lng;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        const candidates = await resolveAddressToCoords(
+          item.rawText || item.label,
+          item.magicKey || '',
+          '',
+          config
+        );
+        if (candidates.length > 0) {
+          lat = candidates[0].lat;
+          lng = candidates[0].lng;
+        }
+      }
+
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        // Si tenía escrita una calle de otro barrio (> 2 km de distancia), la limpiamos para evitar inconsistencias
+        if (
+          state.address &&
+          Number.isFinite(prevLat) &&
+          Number.isFinite(prevLng) &&
+          haversineKm(prevLat, prevLng, lat, lng) > 2.0
+        ) {
+          state.address = '';
+          if (addressInput) addressInput.value = '';
+        }
+        placePin(lat, lng, { pan: false });
+        expandAndFocusMap(lat, lng, state.quote?.ok ? 13 : 12);
+      } else {
+        recomputeQuote();
+      }
+    }
+
+    if (barrioSelect && isBarrioSelectTag) {
       barrioSelect.addEventListener('change', () => {
         state.barrio = barrioSelect.value;
         const preset = config.presets.find((p) => p.label === state.barrio);
@@ -739,6 +1186,19 @@
           placePin(preset.lat, preset.lng, { pan: true, zoom: preset.id === 'otro-zona-norte' ? 11 : 13 });
         } else {
           recomputeQuote();
+        }
+      });
+    } else if (barrioSelect && barrioSuggestionsList) {
+      barrioAutocomplete = window.attachTequeBarrioAutocomplete({
+        inputEl: barrioSelect,
+        listEl: barrioSuggestionsList,
+        config,
+        showRingTags: true,
+        onInput: (val) => {
+          state.barrio = val;
+        },
+        onSelect: (item) => {
+          applyBarrioSelection(item);
         }
       });
     }

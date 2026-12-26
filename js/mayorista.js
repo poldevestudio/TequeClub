@@ -286,6 +286,7 @@
       config: state.shippingConfig,
       orderType: 'wholesale',
       barrioSelectId: 'wShipBarrioSelect',
+      barrioSuggestionsListId: 'wBarrioSuggestions',
       addressInputId: 'wAddressInput',
       searchBtnId: 'wAddressSearchBtn',
       suggestionsListId: 'wAddressSuggestions',
@@ -545,6 +546,16 @@
 
   const yearEl = document.getElementById('currentYear');
   if (yearEl) yearEl.textContent = new Date().getFullYear();
+
+  const wGateBarrioInput = document.getElementById('wBarrio');
+  const wGateBarrioSuggestions = document.getElementById('wGateBarrioSuggestions');
+  if (wGateBarrioInput && wGateBarrioSuggestions && typeof window.attachTequeBarrioAutocomplete === 'function') {
+    window.attachTequeBarrioAutocomplete({
+      inputEl: wGateBarrioInput,
+      listEl: wGateBarrioSuggestions,
+      showRingTags: false
+    });
+  }
 
   restoreSessionIfPresent();
 })();

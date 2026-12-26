@@ -109,31 +109,10 @@
                 <label for="wEmail" class="field-label">Email *</label>
                 <input type="email" id="wEmail" name="email" class="field-input" placeholder="Ej: compras@tucomercio.com.ar" autocomplete="email" maxlength="120" required>
               </div>
-              <div class="form-field">
+              <div class="form-field shipping-autocomplete-field">
                 <label for="wBarrio" class="field-label">Localidad / Barrio *</label>
-                <select id="wBarrio" name="barrio" class="field-input" required>
-                  <option value="">Elegí la localidad...</option>
-                  <option value="Matheu">Matheu</option>
-                  <option value="Santa Isabel / 1° de Julio">Santa Isabel / 1° de Julio</option>
-                  <option value="Campo Chico Country Club">Campo Chico Country Club</option>
-                  <option value="Pilar del Este">Pilar del Este</option>
-                  <option value="Lagoon Pilar">Lagoon Pilar</option>
-                  <option value="Zelaya">Zelaya</option>
-                  <option value="Highland Park Country Club">Highland Park Country Club</option>
-                  <option value="Barrio Cerrado Septiembre">Barrio Cerrado Septiembre</option>
-                  <option value="Belén de Escobar">Belén de Escobar</option>
-                  <option value="Maquinista Savio">Maquinista Savio</option>
-                  <option value="Lagomarsino">Lagomarsino</option>
-                  <option value="La Aldea Pilar">La Aldea Pilar</option>
-                  <option value="Maschwitz (zona Mercado / Acceso)">Maschwitz (zona Mercado / Acceso)</option>
-                  <option value="Ing. Maschwitz (Centro / Mall)">Ing. Maschwitz (Centro / Mall)</option>
-                  <option value="San Sebastián">San Sebastián</option>
-                  <option value="Loma Verde">Loma Verde</option>
-                  <option value="Puertos del Lago / Malba">Puertos del Lago / Malba</option>
-                  <option value="El Cazador">El Cazador</option>
-                  <option value="Palmas del Pilar (lado norte RN 8)">Palmas del Pilar (lado norte RN 8)</option>
-                  <option value="Otro barrio de la zona">Otro barrio de la zona</option>
-                </select>
+                <input type="text" id="wBarrio" name="barrio" class="field-input" placeholder="Escribí tu localidad o barrio (ej: Escobar, Maschwitz…)" autocomplete="off" maxlength="80" required>
+                <ul class="shipping-suggestions shipping-barrio-suggestions" id="wGateBarrioSuggestions" hidden></ul>
               </div>
               <div class="form-field">
                 <label for="wCuit" class="field-label">CUIT / CUIL <span class="label-opt">(opcional)</span></label>
@@ -203,14 +182,15 @@
               </div>
 
               <div class="shipping-map-block" id="wShippingMapBlock">
-                <div class="form-field">
+                <div class="form-field shipping-autocomplete-field">
                   <label for="wShipBarrioSelect" class="field-label">Localidad de entrega *</label>
-                  <select id="wShipBarrioSelect" class="field-input"></select>
+                  <input type="text" id="wShipBarrioSelect" class="field-input" placeholder="Escribí la localidad o barrio…" autocomplete="off" maxlength="80">
+                  <ul class="shipping-suggestions shipping-barrio-suggestions" id="wBarrioSuggestions" hidden></ul>
                 </div>
-                <div class="form-field">
+                <div class="form-field shipping-autocomplete-field">
                   <label for="wAddressInput" class="field-label">Dirección del comercio *</label>
                   <div class="shipping-search-row">
-                    <input type="text" id="wAddressInput" class="field-input" placeholder="Calle y altura del local..." maxlength="160">
+                    <input type="text" id="wAddressInput" class="field-input" placeholder="Calle y altura del local..." autocomplete="off" maxlength="160">
                     <button type="button" class="shipping-search-btn" id="wAddressSearchBtn">Ubicar</button>
                   </div>
                   <ul class="shipping-suggestions" id="wAddressSuggestions" hidden></ul>

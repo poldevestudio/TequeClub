@@ -114,15 +114,16 @@
             </div>
 
             <div class="shipping-map-block" id="shippingMapBlock">
-              <div class="form-field">
+              <div class="form-field shipping-autocomplete-field">
                 <label for="barrioSelect" class="field-label">Localidad o barrio cerrado *</label>
-                <select id="barrioSelect" class="field-input"></select>
+                <input type="text" id="barrioSelect" class="field-input" placeholder="Escribí tu localidad o barrio (ej: Matheu, Escobar, Maschwitz…)" autocomplete="off" maxlength="80">
+                <ul class="shipping-suggestions shipping-barrio-suggestions" id="barrioSuggestions" hidden></ul>
               </div>
 
-              <div class="form-field">
+              <div class="form-field shipping-autocomplete-field">
                 <label for="addressInput" class="field-label">Calle y altura (o nombre del barrio) *</label>
                 <div class="shipping-search-row">
-                  <input type="text" id="addressInput" class="field-input" placeholder="Ej: Av. Tapia de Cruz 650" autocomplete="street-address" maxlength="160">
+                  <input type="text" id="addressInput" class="field-input" placeholder="Ej: Av. Tapia de Cruz 650" autocomplete="off" maxlength="160">
                   <button type="button" class="shipping-search-btn" id="addressSearchBtn">Ubicar</button>
                 </div>
                 <ul class="shipping-suggestions" id="addressSuggestions" hidden></ul>

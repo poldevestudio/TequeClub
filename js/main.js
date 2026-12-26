@@ -487,6 +487,7 @@ function initOrderBuilder() {
     shippingWidget = window.createTequeShippingWidget({
       orderType: 'retail',
       barrioSelectId: 'barrioSelect',
+      barrioSuggestionsListId: 'barrioSuggestions',
       addressInputId: 'addressInput',
       searchBtnId: 'addressSearchBtn',
       suggestionsListId: 'addressSuggestions',
