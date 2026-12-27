@@ -148,27 +148,47 @@ textarea {
   gap: 18px;
 }
 
-/* Firma script blanca estilo marca gastronómica real */
+/* Logo comercial TequeClub (Escudo circular + TEQUECLUB bold) */
 .brand-script-logo {
   display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 11px;
   color: var(--mg-white);
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 }
 
+.brand-badge-img {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
+  transition: width 0.25s var(--ease), height 0.25s var(--ease);
+}
+
+.site-navbar.is-scrolled .brand-badge-img {
+  width: 38px;
+  height: 38px;
+}
+
 .brand-script-text {
-  font-family: var(--font-script);
-  font-size: 1.95rem;
-  font-weight: 400;
+  font-family: 'Montserrat', 'Arial Black', sans-serif;
+  font-size: 1.52rem;
+  font-weight: 900;
   line-height: 1;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
   color: var(--mg-white);
   transition: font-size 0.25s var(--ease);
 }
 
+.brand-script-text .club {
+  color: var(--vz-yellow);
+}
+
 .site-navbar.is-scrolled .brand-script-text {
-  font-size: 1.7rem;
+  font-size: 1.36rem;
 }
 
 .brand-script-sub {
@@ -2429,5 +2449,97 @@ textarea {
   .customer-fields-row,
   .footer-3col {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  /* En celular las flechas flotantes tapan el texto: usamos los indicadores abajo + swipe táctil */
+  .slider-arrow {
+    display: none;
+  }
+
+  /* Hero flexible en móvil para que nunca se encime con el header ni corte botones */
+  .hero-slider {
+    display: grid;
+    height: auto;
+    min-height: 580px;
+    max-height: none;
+  }
+
+  .hero-slide {
+    position: relative;
+    inset: auto;
+    grid-area: 1 / 1;
+    align-items: center;
+    padding: calc(var(--header-h) + 26px) 0 64px;
+  }
+
+  .hero-slide-content {
+    padding-top: 0;
+  }
+
+  .hero-subtitle {
+    font-size: 1rem;
+    margin-bottom: 22px;
+  }
+
+  .slider-dots {
+    bottom: 20px;
+  }
+}
+
+@media (max-width: 480px) {
+  .container {
+    padding-inline: 16px;
+  }
+
+  .navbar-inner {
+    gap: 8px;
+  }
+
+  .brand-script-logo {
+    gap: 8px;
+  }
+
+  .brand-badge-img {
+    width: 34px;
+    height: 34px;
+  }
+
+  .site-navbar.is-scrolled .brand-badge-img {
+    width: 32px;
+    height: 32px;
+  }
+
+  .brand-script-text {
+    font-size: 1.16rem;
+  }
+
+  .site-navbar.is-scrolled .brand-script-text {
+    font-size: 1.08rem;
+  }
+
+  .navbar-right {
+    gap: 8px;
+  }
+
+  .btn-order-green {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 0.74rem;
+  }
+
+  .nav-toggle {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+  }
+
+  .hero-cta-row {
+    flex-direction: column;
+  }
+
+  .hero-cta-row .btn {
+    width: 100%;
   }
 }

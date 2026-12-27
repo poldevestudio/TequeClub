@@ -5,7 +5,7 @@
  */
 const TEQUECLUB_CONFIG = {
   brandName: 'TequeClub',
-  instagramUrl: 'https://www.instagram.com/tequeclub/',
+  instagramUrl: 'https://www.instagram.com/tequeclubmatheu/',
   whatsappPhone: '5491100000000',
   packs: [
     {
