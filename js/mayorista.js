@@ -412,6 +412,11 @@
         }
 
         if (data.waitlistMode || !data.wholesaleToken || !Array.isArray(data.packs)) {
+          if (typeof window.gtag === 'function') {
+            window.gtag('event', 'generate_lead', {
+              lead_type: 'wholesale_waitlist'
+            });
+          }
           revealWaitlistConfirmation({
             leadId: data.leadId,
             business: data.business || payload,

@@ -677,6 +677,14 @@ function initOrderBuilder() {
           return;
         }
 
+        if (typeof window.gtag === 'function') {
+          window.gtag('event', 'begin_checkout', {
+            currency: 'ARS',
+            value: Number(data.totalArs || 0),
+            items: items.map((it) => ({ item_id: it.id, quantity: it.qty }))
+          });
+        }
+
         window.location.assign(data.checkoutUrl);
       } catch {
         showFeedback('No pudimos conectarnos con el servidor de pagos. Verificá tu conexión e intentá en unos segundos.');

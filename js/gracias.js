@@ -131,6 +131,26 @@
 
     if (order.status === 'paid') {
       stopPolling();
+      try {
+        const trackedKey = `tc_ga_purchase_${order.id}`;
+        if (typeof window.gtag === 'function' && !sessionStorage.getItem(trackedKey)) {
+          sessionStorage.setItem(trackedKey, '1');
+          window.gtag('event', 'purchase', {
+            transaction_id: order.id,
+            currency: 'ARS',
+            value: Number(order.totalArs || 0),
+            shipping: Number(order.shippingArs || 0),
+            items: (order.items || []).map((it) => ({
+              item_id: it.id || it.name,
+              item_name: it.name,
+              price: Number(it.unit_price || 0),
+              quantity: Number(it.qty || 1)
+            }))
+          });
+        }
+      } catch {
+        // Ignorar si sessionStorage no está disponible
+      }
       setStatusIcon('paid');
       kickerEl.textContent = 'Pago acreditado con éxito';
       titleEl.textContent = '¡Gracias por tu pedido! Ya podés coordinar la entrega';
