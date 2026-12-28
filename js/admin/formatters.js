@@ -94,7 +94,10 @@ export function formatDeliveryLabel(order) {
 export function summarizeItems(items) {
   if (!Array.isArray(items) || items.length === 0) return 'Sin packs registrados';
   return items
-    .map((item) => `${item.qty} × ${item.name}${item.weight ? ` (${item.weight})` : ''}`)
+    .map((item) => {
+      const fl = item.flavors_label && Number(item.dozens || 0) > 1 ? ` [${item.flavors_label}]` : '';
+      return `${item.qty} × ${item.name}${item.weight ? ` (${item.weight})` : ''}${fl}`;
+    })
     .join(', ');
 }
 

@@ -1033,3 +1033,198 @@
     justify-content: flex-end;
   }
 }
+
+/* --- Pestaña Stock Privado y Estado de Tienda --- */
+.admin-stock-layout {
+  display: grid;
+  grid-template-columns: 1.25fr 0.75fr;
+  gap: 20px;
+  padding: 18px 22px 26px;
+}
+
+.admin-stock-card {
+  background: #ffffff;
+  border: 1.5px solid rgba(90, 28, 10, 0.12);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.admin-stock-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-stock-card-head h3 {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  color: var(--roast);
+}
+
+.admin-stock-card-head p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.admin-stock-summary-pill {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg-paper);
+  white-space: nowrap;
+}
+
+.admin-stock-summary-pill strong {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  line-height: 1;
+  color: var(--roast);
+}
+
+.admin-stock-summary-pill span {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  font-weight: 700;
+}
+
+.admin-stock-group-label {
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+  margin-bottom: 8px;
+}
+
+.admin-stock-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-stock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #fafafa;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.admin-stock-meta-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.admin-stock-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-stock-input {
+  width: 72px;
+  padding: 7px 8px;
+  text-align: center;
+  border: 1.5px solid rgba(0, 0, 0, 0.2);
+  border-radius: 8px;
+  font-weight: 800;
+  font-size: 0.95rem;
+  background: #fff;
+}
+
+.admin-stock-step {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(0, 0, 0, 0.16);
+  background: #fff;
+  color: var(--roast);
+  font-weight: 800;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.admin-stock-step:hover {
+  background: var(--roast);
+  color: #fff;
+  border-color: var(--roast);
+}
+
+.admin-stock-step.is-bulk {
+  background: var(--bg-paper);
+}
+
+.admin-stock-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.admin-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 10px;
+  background: #fafafa;
+  border: 1.5px solid rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+}
+
+.admin-switch-row strong {
+  display: block;
+  font-size: 0.94rem;
+  color: var(--roast);
+}
+
+.admin-switch-row span {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.admin-switch-input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--terracotta);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+@media (max-width: 960px) {
+  .admin-stock-layout {
+    grid-template-columns: 1fr;
+    padding: 14px 16px 20px;
+  }
+}

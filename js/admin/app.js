@@ -10,6 +10,7 @@ import {
   fetchSessionStatus,
   loginAdmin,
   logoutAdmin,
+  updateAdminInventory,
   updateAdminRecord
 } from './api.js';
 import { exportTabToCsv } from './csv.js';
@@ -24,6 +25,7 @@ import {
   getFilterConfigsForTab,
   renderCompletedOrdersTab,
   renderDetailModalBody,
+  renderInventoryTab,
   renderKpis,
   renderRetailLeadsTab,
   renderTabIntro,
@@ -31,7 +33,7 @@ import {
 } from './render.js';
 
 const state = {
-  activeTab: 'retail_leads', // 'retail_leads' | 'wholesale_leads' | 'completed_orders'
+  activeTab: 'retail_leads', // 'retail_leads' | 'wholesale_leads' | 'completed_orders' | 'inventory'
   searchQuery: '',
   primaryFilter: 'all',
   secondaryFilter: 'all',
@@ -40,7 +42,9 @@ const state = {
     retailLeads: [],
     wholesaleLeads: [],
     completedOrders: [],
-    meta: { crmColumnsReady: true, generatedAt: null }
+    inventory: null,
+    storeSettings: null,
+    meta: { crmColumnsReady: true, inventoryReady: true, generatedAt: null }
   },
   selectedRecord: null // { kind: 'retail_lead' | 'wholesale_lead' | 'completed_order', entity, id }
 };
@@ -64,6 +68,7 @@ const dom = {
   refreshBtn: document.getElementById('refreshBtn'),
   logoutBtn: document.getElementById('logoutBtn'),
   migrationNotice: document.getElementById('migrationNotice'),
+  inventoryMigrationNotice: document.getElementById('inventoryMigrationNotice'),
   dashboardError: document.getElementById('dashboardError'),
 
   kpiGrid: document.getElementById('kpiGrid'),
@@ -71,7 +76,9 @@ const dom = {
   countRetailLeads: document.getElementById('countRetailLeads'),
   countWholesaleLeads: document.getElementById('countWholesaleLeads'),
   countCompletedOrders: document.getElementById('countCompletedOrders'),
+  countStockDozens: document.getElementById('countStockDozens'),
   tabIntro: document.getElementById('tabIntro'),
+  adminToolbar: document.getElementById('adminToolbar'),
 
   searchInput: document.getElementById('searchInput'),
   primaryFilter: document.getElementById('primaryFilter'),
@@ -241,11 +248,20 @@ function syncFilterSelects() {
 }
 
 function renderDashboard() {
-  const { summary, retailLeads, wholesaleLeads, completedOrders, meta } = state.dashboard;
+  const { summary, retailLeads, wholesaleLeads, completedOrders, inventory, storeSettings, meta } =
+    state.dashboard;
 
   dom.countRetailLeads.textContent = String(retailLeads.length);
   dom.countWholesaleLeads.textContent = String(wholesaleLeads.length);
   dom.countCompletedOrders.textContent = String(completedOrders.length);
+
+  if (dom.countStockDozens) {
+    const totalDozens =
+      Number(inventory?.dozens_queso?.stock || 0) + Number(inventory?.dozens_jyq?.stock || 0);
+    dom.countStockDozens.textContent = storeSettings?.store_paused
+      ? 'PAUSADA'
+      : `${totalDozens} doc.`;
+  }
 
   dom.kpiGrid.innerHTML = renderKpis(summary, state.activeTab);
   dom.tabIntro.innerHTML = renderTabIntro(state.activeTab);
@@ -259,9 +275,21 @@ function renderDashboard() {
   if (dom.migrationNotice) {
     dom.migrationNotice.hidden = meta?.crmColumnsReady !== false;
   }
+  if (dom.inventoryMigrationNotice) {
+    dom.inventoryMigrationNotice.hidden = meta?.inventoryReady !== false;
+  }
 
   if (dom.lastUpdatedLabel && meta?.generatedAt) {
     dom.lastUpdatedLabel.textContent = `Actualizado: ${formatDateTimeAR(meta.generatedAt)}`;
+  }
+
+  const isInventoryTab = state.activeTab === 'inventory';
+  if (dom.adminToolbar) dom.adminToolbar.hidden = isInventoryTab;
+  if (dom.resultsBar) dom.resultsBar.hidden = isInventoryTab;
+
+  if (isInventoryTab) {
+    dom.panelContent.innerHTML = renderInventoryTab(inventory, storeSettings);
+    return;
   }
 
   const allTabRows = getRowsForActiveTab();
@@ -286,11 +314,13 @@ function renderDashboard() {
 }
 
 function switchTab(nextTab) {
-  if (!['retail_leads', 'wholesale_leads', 'completed_orders'].includes(nextTab)) return;
+  if (!['retail_leads', 'wholesale_leads', 'completed_orders', 'inventory'].includes(nextTab)) return;
   state.activeTab = nextTab;
   state.primaryFilter = 'all';
   state.secondaryFilter = 'all';
-  syncFilterSelects();
+  if (nextTab !== 'inventory') {
+    syncFilterSelects();
+  }
   renderDashboard();
 }
 
@@ -342,7 +372,7 @@ function openDetailModal(kind, id) {
   dom.detailModalBody.innerHTML = renderDetailModalBody(kind, record);
 
   if (kind === 'wholesale_lead') {
-    dom.detailModalKicker.textContent = 'Lead Mayorista (+10 kg)';
+    dom.detailModalKicker.textContent = 'Lead Mayorista (+10 doc.)';
     dom.detailModalTitle.textContent = record.business_name;
     dom.modalCrmStatusField.hidden = false;
     dom.modalFulfillmentField.hidden = true;
@@ -508,11 +538,107 @@ function bindEvents() {
     }
   });
 
-  // Abrir modal de detalle desde tabla o tarjetas mobile
+  // Abrir modal de detalle desde tabla/tarjetas o controles rápidos de stock
   dom.panelContent?.addEventListener('click', (e) => {
+    const stepBtn = e.target.closest('[data-stock-delta]');
+    if (stepBtn) {
+      const sku = stepBtn.dataset.sku;
+      const delta = Number(stepBtn.dataset.stockDelta || 0);
+      const input = dom.panelContent.querySelector(`[data-stock-input="${sku}"]`);
+      if (input) {
+        const current = Math.max(0, Math.floor(Number(input.value) || 0));
+        input.value = String(Math.max(0, Math.min(9999, current + delta)));
+      }
+      return;
+    }
+
+    if (e.target.closest('#zeroAllStockBtn')) {
+      dom.panelContent.querySelectorAll('[data-stock-input]').forEach((input) => {
+        input.value = '0';
+      });
+      showToast('Cantidades puestas en 0. Tocá "Guardar stock" para confirmar.');
+      return;
+    }
+
     const btn = e.target.closest('[data-open-detail]');
     if (!btn) return;
     openDetailModal(btn.dataset.openDetail, btn.dataset.id);
+  });
+
+  // Guardar stock o estado de pausa de tienda desde pestaña Stock y Tienda
+  dom.panelContent?.addEventListener('submit', async (e) => {
+    if (e.target.id === 'adminStockForm') {
+      e.preventDefault();
+      setBanner(dom.dashboardError, '');
+      const saveBtn = document.getElementById('saveStockBtn');
+      const stock = {};
+      dom.panelContent.querySelectorAll('[data-stock-input]').forEach((input) => {
+        const sku = input.dataset.stockInput;
+        stock[sku] = Math.max(0, Math.min(9999, Math.floor(Number(input.value) || 0)));
+      });
+
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Guardando…';
+      }
+      try {
+        const res = await updateAdminInventory({ stock });
+        state.dashboard.inventory = res.inventory;
+        if (res.storeSettings) state.dashboard.storeSettings = res.storeSettings;
+        state.dashboard.meta.inventoryReady = true;
+        renderDashboard();
+        showToast('Stock actualizado correctamente');
+      } catch (err) {
+        if (err.code === 'INVENTORY_MIGRATION_REQUIRED' && dom.inventoryMigrationNotice) {
+          dom.inventoryMigrationNotice.hidden = false;
+        }
+        setBanner(dom.dashboardError, err.message || 'No pudimos guardar el stock.');
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Guardar stock';
+        }
+      }
+      return;
+    }
+
+    if (e.target.id === 'adminStoreSettingsForm') {
+      e.preventDefault();
+      setBanner(dom.dashboardError, '');
+      const saveBtn = document.getElementById('saveStoreSettingsBtn');
+      const toggle = document.getElementById('storePausedToggle');
+      const msgEl = document.getElementById('storePauseMessage');
+
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Guardando…';
+      }
+      try {
+        const res = await updateAdminInventory({
+          storePaused: Boolean(toggle?.checked),
+          pauseMessage: (msgEl?.value || '').trim()
+        });
+        state.dashboard.storeSettings = res.storeSettings;
+        if (res.inventory) state.dashboard.inventory = res.inventory;
+        state.dashboard.meta.inventoryReady = true;
+        renderDashboard();
+        showToast(
+          res.storeSettings?.store_paused
+            ? 'Tienda pausada temporalmente'
+            : 'Tienda abierta para recibir pedidos'
+        );
+      } catch (err) {
+        if (err.code === 'INVENTORY_MIGRATION_REQUIRED' && dom.inventoryMigrationNotice) {
+          dom.inventoryMigrationNotice.hidden = false;
+        }
+        setBanner(dom.dashboardError, err.message || 'No pudimos guardar el estado de la tienda.');
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Guardar estado';
+        }
+      }
+    }
   });
 
   // Cerrar y guardar modal

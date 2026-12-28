@@ -57,3 +57,15 @@ export function updateAdminRecord({ entity, id, crmStatus, fulfillmentStatus, ow
     body: JSON.stringify(payload)
   });
 }
+
+export function updateAdminInventory({ stock, storePaused, pauseMessage }) {
+  const payload = {};
+  if (stock !== undefined) payload.stock = stock;
+  if (storePaused !== undefined) payload.storePaused = storePaused;
+  if (pauseMessage !== undefined) payload.pauseMessage = pauseMessage;
+
+  return requestJson('/api/admin-inventory', {
+    method: 'PATCH',
+    body: JSON.stringify(payload)
+  });
+}

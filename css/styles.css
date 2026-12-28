@@ -1201,6 +1201,141 @@ textarea {
   line-height: 1.48;
 }
 
+/* Selector de sabores en combos (Opción A) */
+.combo-flavor-slot:empty {
+  display: none;
+}
+
+.combo-flavor-picker {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #F6F7FB;
+  border: 1px solid rgba(0, 56, 147, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pack-card.is-featured-full .combo-flavor-picker {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(242, 183, 5, 0.35);
+}
+
+.combo-flavor-head {
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--vz-blue);
+}
+
+.pack-card.is-featured-full .combo-flavor-head {
+  color: var(--vz-yellow);
+}
+
+.combo-flavor-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.combo-flavor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.combo-flavor-name {
+  font-weight: 700;
+}
+
+.combo-flavor-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.combo-flavor-stepper strong {
+  min-width: 18px;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.flavor-step-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  background: #fff;
+  color: #111;
+  font-weight: 800;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+.flavor-step-btn:hover:not(:disabled) {
+  background: var(--vz-blue);
+  border-color: var(--vz-blue);
+  color: #fff;
+}
+
+.flavor-step-btn:disabled {
+  opacity: 0.28;
+  cursor: not-allowed;
+}
+
+/* Banner de tienda pausada + alerta flotante de stock */
+.store-paused-banner {
+  margin-bottom: 24px;
+  padding: 16px 20px;
+  border-radius: 8px;
+  background: #141414;
+  color: #fff;
+  border-left: 5px solid var(--vz-yellow);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14);
+}
+
+.store-paused-banner strong {
+  color: var(--vz-yellow);
+  font-size: 0.98rem;
+}
+
+.store-paused-banner span {
+  font-size: 0.92rem;
+  color: #E2E2E2;
+}
+
+.stock-alert-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translate(-50%, 16px);
+  z-index: 220;
+  max-width: min(92vw, 480px);
+  padding: 13px 18px;
+  border-radius: 8px;
+  background: #9A0E16;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 700;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  opacity: 0;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.stock-alert-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
 .pack-footer {
   display: flex;
   align-items: center;

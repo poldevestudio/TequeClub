@@ -92,6 +92,10 @@
           <strong>Nota técnica:</strong> ya podés ver todos tus leads y pedidos, pero para guardar estados de seguimiento y notas internas hay que ejecutar una sola vez <code>supabase/migration-admin-panel.sql</code> en el SQL Editor de Supabase.
         </div>
 
+        <div class="admin-banner is-warning" id="inventoryMigrationNotice" hidden>
+          <strong>Falta activar las tablas de Stock:</strong> ejecutá una sola vez <code>supabase/migration-inventory.sql</code> en el SQL Editor de Supabase para guardar tu stock y pausa de tienda.
+        </div>
+
         <div class="admin-banner is-error" id="dashboardError" role="alert" hidden></div>
 
         <section class="admin-kpi-grid" id="kpiGrid" aria-label="Resumen general del negocio"></section>
@@ -112,11 +116,16 @@
               <span class="admin-tab-label">Pedidos Realizados</span>
               <span class="admin-tab-count" id="countCompletedOrders">0</span>
             </button>
+
+            <button type="button" class="admin-tab" role="tab" id="tabInventory" data-tab="inventory" aria-selected="false">
+              <span class="admin-tab-label">Stock y Tienda</span>
+              <span class="admin-tab-count" id="countStockDozens">0 doc.</span>
+            </button>
           </div>
 
           <div class="admin-tab-intro" id="tabIntro"></div>
 
-          <div class="admin-toolbar">
+          <div class="admin-toolbar" id="adminToolbar">
             <div class="admin-search-box">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
               <input type="search" id="searchInput" placeholder="Buscar por nombre, comercio, WhatsApp, barrio, anillo o código…" aria-label="Buscar registros">

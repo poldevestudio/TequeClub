@@ -12,15 +12,17 @@ import { fileURLToPath } from 'node:url';
 
 import adminAuthHandler from '../api/admin-auth.js';
 import adminDashboardHandler from '../api/admin-dashboard.js';
+import adminInventoryHandler from '../api/admin-inventory.js';
 import adminRecordHandler from '../api/admin-record.js';
 import catalogHandler from '../api/catalog.js';
 import createOrderHandler from '../api/create-order.js';
 import mpWebhookHandler from '../api/mp-webhook.js';
 import orderStatusHandler from '../api/order-status.js';
 import shippingQuoteHandler from '../api/shipping-quote.js';
+import stockCheckHandler from '../api/stock-check.js';
 import wholesaleAccessHandler from '../api/wholesale-access.js';
 import { readJsonBody, safeEqual, sendJson } from '../lib/security.js';
-import { getOrderById, updateOrder } from '../lib/store.js';
+import { adjustInventoryForOrder, getOrderById, updateOrder } from '../lib/store.js';
 import { notifyOwnerOrderPaid } from '../lib/notify.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -69,12 +71,14 @@ const PORT = Number(process.env.PORT || 3000);
 const API_ROUTES = {
   '/api/admin-auth': adminAuthHandler,
   '/api/admin-dashboard': adminDashboardHandler,
+  '/api/admin-inventory': adminInventoryHandler,
   '/api/admin-record': adminRecordHandler,
   '/api/catalog': catalogHandler,
   '/api/create-order': createOrderHandler,
   '/api/mp-webhook': mpWebhookHandler,
   '/api/order-status': orderStatusHandler,
   '/api/shipping-quote': shippingQuoteHandler,
+  '/api/stock-check': stockCheckHandler,
   '/api/wholesale-access': wholesaleAccessHandler
 };
 
@@ -111,6 +115,10 @@ async function handleLocalSimulation(req, res) {
   };
   if (outcome === 'paid' && !order.paid_at) {
     patch.paid_at = new Date().toISOString();
+  }
+  if (outcome === 'paid' && !order.stock_deducted_at) {
+    const adj = await adjustInventoryForOrder(order, -1);
+    if (adj.adjusted) patch.stock_deducted_at = new Date().toISOString();
   }
 
   const updated = await updateOrder(order.id, patch);

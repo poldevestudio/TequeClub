@@ -11,8 +11,10 @@ import {
   VALID_FORMATS,
   getWhatsAppPhone
 } from '../lib/catalog.js';
+import { buildPublicAvailabilityFlags } from '../lib/inventory.js';
 import { getPublicShippingConfig } from '../lib/shipping.js';
 import { sendJson } from '../lib/security.js';
+import { getInventorySnapshot, getStoreSettings } from '../lib/store.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -23,14 +25,40 @@ export default async function handler(req, res) {
   const localSimEnabled =
     process.env.ALLOW_LOCAL_PAYMENT_SIMULATION === 'true' && process.env.VERCEL !== '1';
 
+  let availability = {
+    storePaused: false,
+    pauseMessage: '',
+    flavorAvailability: { queso: true, jyq: true },
+    packs: RETAIL_PACKS.map((p) => ({ ...p, outOfStock: false })),
+    sauces: SAUCE_ADDONS.map((s) => ({ ...s, outOfStock: false }))
+  };
+
+  try {
+    const [invSnap, settingsSnap] = await Promise.all([
+      getInventorySnapshot(),
+      getStoreSettings()
+    ]);
+    availability = buildPublicAvailabilityFlags(
+      RETAIL_PACKS,
+      SAUCE_ADDONS,
+      invSnap.items,
+      settingsSnap.settings
+    );
+  } catch (err) {
+    console.error('[catalog] Error consultando disponibilidad (fallback abierto):', err);
+  }
+
   return sendJson(res, 200, {
     brand: BRAND_INFO,
     whatsappPhone: getWhatsAppPhone(),
     paymentMode: mpConfigured ? 'mercadopago' : localSimEnabled ? 'local_simulation' : 'unconfigured',
+    storePaused: availability.storePaused,
+    pauseMessage: availability.pauseMessage,
+    flavorAvailability: availability.flavorAvailability,
     barrios: VALID_BARRIOS,
     formats: VALID_FORMATS,
-    packs: RETAIL_PACKS,
-    sauces: SAUCE_ADDONS,
+    packs: availability.packs,
+    sauces: availability.sauces,
     shipping: getPublicShippingConfig()
   });
 }

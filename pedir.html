@@ -80,6 +80,11 @@
 
   <main class="packs-section" id="packs">
     <div class="container">
+      <div class="store-paused-banner" id="storePausedBanner" role="status" hidden>
+        <strong>⏸️ Tienda temporalmente pausada</strong>
+        <span id="storePausedText">Estamos reponiendo stock y coordinando entregas. ¡Volvemos muy pronto!</span>
+      </div>
+
       <div class="packs-layout">
         <div class="packs-column">
           <div class="catalog-section-label">
@@ -210,6 +215,8 @@
       </div>
     </div>
   </footer>
+
+  <div class="stock-alert-toast" id="stockAlertToast" role="alert" aria-live="assertive" hidden></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="js/shipping-map.js"></script>

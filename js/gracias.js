@@ -84,14 +84,18 @@
     receiptStatusPill.className = `receipt-pill ${badge.cls}`;
 
     receiptItems.innerHTML = (order.items || [])
-      .map(
-        (item) => `
+      .map((item) => {
+        const flavorBadge =
+          item.flavors_label && Number(item.dozens || 0) > 1
+            ? ` · ${escapeHtml(item.flavors_label)}`
+            : '';
+        return `
       <li>
-        <span><strong>${Number(item.qty)} × ${escapeHtml(item.name)}</strong> (${escapeHtml(item.weight)})</span>
+        <span><strong>${Number(item.qty)} × ${escapeHtml(item.name)}</strong> (${escapeHtml(item.weight)}${flavorBadge})</span>
         <strong>${formatARS(item.subtotal)}</strong>
       </li>
-    `
-      )
+    `;
+      })
       .join('');
 
     const deliverySummary =

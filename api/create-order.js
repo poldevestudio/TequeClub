@@ -12,7 +12,13 @@ import {
   sendJson,
   validateAndBuildOrderDraft
 } from '../lib/security.js';
-import { createOrder, updateOrder } from '../lib/store.js';
+import { evaluateStockAvailability } from '../lib/inventory.js';
+import {
+  createOrder,
+  getInventorySnapshot,
+  getStoreSettings,
+  updateOrder
+} from '../lib/store.js';
 import { createCheckoutPreference } from '../lib/mercadopago.js';
 
 function resolveBaseUrl(req) {
@@ -71,6 +77,25 @@ export default async function handler(req, res) {
   const baseUrl = resolveBaseUrl(req);
 
   try {
+    // Verificación autoritativa de pausa de tienda y stock en servidor (sin filtrar números)
+    const [invSnap, settingsSnap] = await Promise.all([
+      getInventorySnapshot(),
+      getStoreSettings()
+    ]);
+
+    const stockCheck = evaluateStockAvailability({
+      items: validation.draft.items,
+      inventoryMap: invSnap.items,
+      storeSettings: settingsSnap.settings
+    });
+
+    if (!stockCheck.ok) {
+      return sendJson(res, 409, {
+        code: stockCheck.reason === 'store_paused' ? 'STORE_PAUSED' : 'OUT_OF_STOCK',
+        error: stockCheck.error
+      });
+    }
+
     const order = await createOrder({
       id: orderId,
       status: 'pending',

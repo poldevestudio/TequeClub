@@ -3,7 +3,7 @@
  * Receptor oficial de notificaciones servidor-a-servidor de Mercado Pago.
  */
 import { getQueryParam, readJsonBody, sendJson, verifyMercadoPagoSignature } from '../lib/security.js';
-import { getOrderById, updateOrder } from '../lib/store.js';
+import { adjustInventoryForOrder, getOrderById, updateOrder } from '../lib/store.js';
 import { fetchMercadoPagoPayment, mapMercadoPagoStatus } from '../lib/mercadopago.js';
 import { notifyOwnerOrderPaid } from '../lib/notify.js';
 
@@ -103,6 +103,12 @@ export default async function handler(req, res) {
     }
 
     const shouldNotifyOwner = mappedStatus === 'paid' && !order.owner_notified_at;
+    const shouldDeductStock = mappedStatus === 'paid' && !order.stock_deducted_at;
+    const shouldRestoreStock =
+      order.status === 'paid' &&
+      Boolean(order.stock_deducted_at) &&
+      (mpStatus === 'refunded' || mpStatus === 'charged_back');
+
     const nowIso = new Date().toISOString();
     const patch = {
       status: mappedStatus,
@@ -117,7 +123,40 @@ export default async function handler(req, res) {
       patch.owner_notified_at = nowIso;
     }
 
-    const updatedOrder = await updateOrder(order.id, patch);
+    let stockAdjusted = false;
+    if (shouldDeductStock) {
+      try {
+        const resAdj = await adjustInventoryForOrder(order, -1);
+        if (resAdj.adjusted) {
+          stockAdjusted = true;
+          patch.stock_deducted_at = nowIso;
+        }
+      } catch (invErr) {
+        console.error('[mp-webhook] Error descontando stock (no bloquea acreditación):', invErr);
+      }
+    } else if (shouldRestoreStock) {
+      try {
+        const resAdj = await adjustInventoryForOrder(order, +1);
+        if (resAdj.adjusted) {
+          patch.stock_deducted_at = null;
+        }
+      } catch (invErr) {
+        console.error('[mp-webhook] Error reponiendo stock por devolución:', invErr);
+      }
+    }
+
+    let updatedOrder;
+    try {
+      updatedOrder = await updateOrder(order.id, patch);
+    } catch (updErr) {
+      // Compatibilidad si aún no se ejecutó la columna stock_deducted_at en Supabase
+      if (updErr?.code === 'SCHEMA_MIGRATION_REQUIRED' && 'stock_deducted_at' in patch) {
+        delete patch.stock_deducted_at;
+        updatedOrder = await updateOrder(order.id, patch);
+      } else {
+        throw updErr;
+      }
+    }
 
     if (shouldNotifyOwner && updatedOrder) {
       await notifyOwnerOrderPaid(updatedOrder);
@@ -126,7 +165,8 @@ export default async function handler(req, res) {
     return sendJson(res, 200, {
       received: true,
       orderId: order.id,
-      status: mappedStatus
+      status: mappedStatus,
+      stockAdjusted
     });
   } catch (err) {
     console.error('[mp-webhook] Error procesando pago:', err);

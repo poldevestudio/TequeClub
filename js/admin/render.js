@@ -33,7 +33,9 @@ const TAB_DESCRIPTIONS = {
   wholesale_leads:
     '<strong>Leads mayoristas (+10 docenas):</strong> bares, canchas, almacenes y eventos de Zona Norte que se registraron para ver tu lista mayorista. Incluye teléfono, email, rubro, localidad y si ya compraron.',
   completed_orders:
-    '<strong>Pedidos ya realizados:</strong> compras minoristas y mayoristas con pago aprobado por Mercado Pago. Desde acá podés coordinar la entrega por WhatsApp y marcar cuáles ya entregaste.'
+    '<strong>Pedidos ya realizados:</strong> compras minoristas y mayoristas con pago aprobado por Mercado Pago. Desde acá podés coordinar la entrega por WhatsApp y marcar cuáles ya entregaste.',
+  inventory:
+    '<strong>Stock privado y pausa de tienda:</strong> tus clientes <strong>nunca ven estas cantidades</strong>. Si intentan sumar un producto sin stock suficiente, reciben una alerta automática. Al acreditarse un pago en Mercado Pago, el stock se descuenta solo.'
 };
 
 export function renderTabIntro(tabKey) {
@@ -506,14 +508,18 @@ export function renderDetailModalBody(kind, record) {
   const fullName = getFullName(record.customer_name, record.customer_lastname);
   const isCompleted = kind === 'completed_order';
   const itemsHtml = (record.items || [])
-    .map(
-      (item) => `
+    .map((item) => {
+      const fl =
+        item.flavors_label && Number(item.dozens || 0) > 1
+          ? ` · ${escapeHtml(item.flavors_label)}`
+          : '';
+      return `
         <li>
-          <span><strong>${item.qty} × ${escapeHtml(item.name)}</strong> ${item.weight ? `(${escapeHtml(item.weight)})` : ''}</span>
+          <span><strong>${item.qty} × ${escapeHtml(item.name)}</strong> ${item.weight ? `(${escapeHtml(item.weight)}${fl})` : ''}</span>
           <strong>${escapeHtml(formatARS(item.subtotal))}</strong>
         </li>
-      `
-    )
+      `;
+    })
     .join('');
 
   return `
@@ -545,6 +551,123 @@ export function renderDetailModalBody(kind, record) {
         <span>Total cobrado</span>
         <span>${escapeHtml(formatARS(record.total_ars))}</span>
       </div>
+    </div>
+  `;
+}
+
+/* ==========================================================================
+   PESTAÑA 4: STOCK PRIVADO Y PAUSA DE TIENDA
+   ========================================================================== */
+export function renderInventoryTab(inventory, storeSettings) {
+  const inv = inventory || {};
+  const settings = storeSettings || {
+    store_paused: false,
+    pause_message: 'Estamos reponiendo stock y coordinando entregas. ¡Volvemos muy pronto!'
+  };
+
+  const skuOrder = [
+    'dozens_queso',
+    'dozens_jyq',
+    'salsa-cheddar',
+    'salsa-morron',
+    'salsa-apio'
+  ];
+
+  const rowsList = skuOrder
+    .map((sku) => inv[sku])
+    .filter(Boolean);
+
+  const quesoDozens = inv.dozens_queso?.stock ?? 0;
+  const jyqDozens = inv.dozens_jyq?.stock ?? 0;
+  const totalDozens = quesoDozens + jyqDozens;
+  const totalUnits = totalDozens * 12;
+
+  const renderStockRow = (item) => {
+    const qty = Number(item.stock || 0);
+    const tone =
+      qty === 0 ? 'tone-danger' : qty <= (item.lowThreshold || 3) ? 'tone-warning' : 'tone-success';
+    const statusLabel = qty === 0 ? 'Sin stock' : qty <= (item.lowThreshold || 3) ? 'Stock bajo' : 'Disponible';
+    return `
+      <div class="admin-stock-row" data-stock-sku="${escapeHtml(item.sku)}">
+        <div class="admin-stock-info">
+          <div class="admin-cell-primary">${escapeHtml(item.label)}</div>
+          <div class="admin-stock-meta-line">
+            <span class="admin-badge ${tone}">${statusLabel}</span>
+            <span class="admin-cell-sub">Unidad: ${escapeHtml(item.unit || 'unidades')}</span>
+          </div>
+        </div>
+        <div class="admin-stock-controls">
+          <button type="button" class="admin-stock-step" data-stock-delta="-1" data-sku="${escapeHtml(item.sku)}" aria-label="Restar 1">−1</button>
+          <input type="number" class="admin-stock-input" data-stock-input="${escapeHtml(item.sku)}" min="0" max="9999" step="1" value="${qty}" aria-label="Stock de ${escapeHtml(item.label)}">
+          <button type="button" class="admin-stock-step" data-stock-delta="1" data-sku="${escapeHtml(item.sku)}" aria-label="Sumar 1">+1</button>
+          <button type="button" class="admin-stock-step is-bulk" data-stock-delta="5" data-sku="${escapeHtml(item.sku)}" aria-label="Sumar 5">+5</button>
+          <button type="button" class="admin-stock-step is-bulk" data-stock-delta="10" data-sku="${escapeHtml(item.sku)}" aria-label="Sumar 10">+10</button>
+        </div>
+      </div>
+    `;
+  };
+
+  const tequenosRows = rowsList.filter((i) => i.category === 'tequenos').map(renderStockRow).join('');
+  const sauceRows = rowsList.filter((i) => i.category === 'sauce').map(renderStockRow).join('');
+
+  return `
+    <div class="admin-stock-layout">
+      <section class="admin-stock-card">
+        <div class="admin-stock-card-head">
+          <div>
+            <h3>Stock en freezer y cocina</h3>
+            <p>Solo visible en este panel. Los pagos aprobados de Mercado Pago descuentan automáticamente.</p>
+          </div>
+          <div class="admin-stock-summary-pill">
+            <strong>${totalDozens} doc.</strong>
+            <span>(${totalUnits} tequeños)</span>
+          </div>
+        </div>
+
+        <form id="adminStockForm">
+          <div class="admin-stock-group-label">Tequeños congelados (en docenas)</div>
+          <div class="admin-stock-list">${tequenosRows}</div>
+
+          <div class="admin-stock-group-label" style="margin-top:18px;">Dips adicionales (potecitos de 90 g)</div>
+          <div class="admin-stock-list">${sauceRows}</div>
+
+          <div class="admin-stock-actions">
+            <button type="button" class="admin-btn admin-btn-danger-ghost" id="zeroAllStockBtn">Poner todo en 0</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="saveStockBtn">Guardar stock</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="admin-stock-card">
+        <div class="admin-stock-card-head">
+          <div>
+            <h3>Estado de la tienda</h3>
+            <p>Si pausás la tienda, se bloquean nuevos pedidos y se muestra tu aviso en <code>pedir.html</code> sin sacar la web ni el link de Instagram.</p>
+          </div>
+          <span class="admin-badge ${settings.store_paused ? 'tone-danger' : 'tone-success'}">
+            ${settings.store_paused ? '⏸️ Pausada' : '✓ Abierta'}
+          </span>
+        </div>
+
+        <form id="adminStoreSettingsForm" class="admin-settings-form">
+          <label class="admin-switch-row" for="storePausedToggle">
+            <div>
+              <strong>Pausar tienda temporalmente</strong>
+              <span>Evita que entren compras nuevas mientras resolvés stock o logística.</span>
+            </div>
+            <input type="checkbox" id="storePausedToggle" class="admin-switch-input" ${settings.store_paused ? 'checked' : ''}>
+          </label>
+
+          <div class="admin-field">
+            <label for="storePauseMessage">Mensaje visible para los clientes cuando está pausada</label>
+            <textarea id="storePauseMessage" rows="3" maxlength="220">${escapeHtml(settings.pause_message)}</textarea>
+          </div>
+
+          <div class="admin-stock-actions" style="justify-content:flex-end;">
+            <button type="submit" class="btn btn-primary btn-sm" id="saveStoreSettingsBtn">Guardar estado</button>
+          </div>
+        </form>
+      </section>
     </div>
   `;
 }

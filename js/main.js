@@ -7,6 +7,9 @@ const TEQUECLUB_CONFIG = {
   brandName: 'TequeClub',
   instagramUrl: 'https://www.instagram.com/tequeclubmatheu/',
   whatsappPhone: '5491100000000',
+  storePaused: false,
+  pauseMessage: '',
+  flavorAvailability: { queso: true, jyq: true },
   packs: [
     {
       id: 'queso-12',
@@ -45,7 +48,7 @@ const TEQUECLUB_CONFIG = {
       price: 23000,
       badge: 'Más pedido ★ · Envío gratis A1',
       description:
-        'Dos docenas congeladas combinables (Queso y Jamón y Queso — aclaralo en la nota). Desbloquea envío gratis en Anillo 1.'
+        'Dos docenas congeladas combinables: elegí abajo cuántas docenas de Queso y cuántas de Jamón y Queso querés. Envío gratis en Anillo 1.'
     },
     {
       id: 'combo-freezer-36',
@@ -58,7 +61,7 @@ const TEQUECLUB_CONFIG = {
       price: 33000,
       badge: 'Envío gratis Anillos 0, 1 y 2',
       description:
-        'Tres docenas combinables para stockear el freezer y resolver cenas, previas o partidos en minutos.'
+        'Tres docenas combinables a tu gusto entre Queso y Jamón y Queso para stockear el freezer y resolver juntadas en minutos.'
     },
     {
       id: 'combo-evento-48',
@@ -72,7 +75,7 @@ const TEQUECLUB_CONFIG = {
       badge: 'Mejor precio · Envío GRATIS total',
       featuredFull: true,
       description:
-        'Cuatro docenas combinables a $10.500 cada una con envío en moto GRATIS en los 4 anillos de cobertura.'
+        'Cuatro docenas combinables a $10.500 cada una (elegís el mix de sabores) con envío en moto GRATIS en los 4 anillos de cobertura.'
     }
   ],
   sauces: [
@@ -117,6 +120,7 @@ const TEQUECLUB_CONFIG = {
 
 const orderState = {
   quantities: {},
+  comboFlavors: {}, // { [packId]: { queso: number, jyq: number } }
   deliveryMode: 'envio',
   format: 'Congelados listos para cocinar',
   customerName: '',
@@ -126,6 +130,8 @@ const orderState = {
 };
 
 let shippingWidget = null;
+let stockToastTimer = null;
+let stockCheckInFlight = false;
 
 function formatARS(amount) {
   return '$' + Number(amount || 0).toLocaleString('es-AR');
@@ -133,6 +139,106 @@ function formatARS(amount) {
 
 function getAllRetailItems() {
   return [...TEQUECLUB_CONFIG.packs, ...TEQUECLUB_CONFIG.sauces];
+}
+
+function getItemById(itemId) {
+  return getAllRetailItems().find((item) => item.id === itemId) || null;
+}
+
+function isCombinableCombo(item) {
+  return Boolean(item && item.category === 'pack' && Number(item.dozens || 0) > 1);
+}
+
+function formatComboFlavorLabel(flavors) {
+  if (!flavors) return '';
+  const parts = [];
+  if (flavors.queso > 0) parts.push(`${flavors.queso} doc. Queso`);
+  if (flavors.jyq > 0) parts.push(`${flavors.jyq} doc. Jamón y Queso`);
+  return parts.join(' + ');
+}
+
+function buildPreferredSplit(dozens) {
+  const avail = TEQUECLUB_CONFIG.flavorAvailability || { queso: true, jyq: true };
+  if (avail.queso && !avail.jyq) return { queso: dozens, jyq: 0 };
+  if (!avail.queso && avail.jyq) return { queso: 0, jyq: dozens };
+  const q = Math.ceil(dozens / 2);
+  return { queso: q, jyq: dozens - q };
+}
+
+function buildCartItemsPayload(quantitiesMap = orderState.quantities, flavorsMap = orderState.comboFlavors) {
+  return getAllRetailItems()
+    .filter((item) => (quantitiesMap[item.id] || 0) > 0)
+    .map((item) => {
+      const qty = quantitiesMap[item.id];
+      const entry = { id: item.id, qty };
+      if (isCombinableCombo(item)) {
+        const expected = qty * Number(item.dozens || 0);
+        const f = flavorsMap[item.id];
+        if (f && f.queso + f.jyq === expected) {
+          entry.flavors = { queso: f.queso, jyq: f.jyq };
+        } else {
+          entry.flavors = buildPreferredSplit(expected);
+        }
+      }
+      return entry;
+    });
+}
+
+function showStockAlert(message) {
+  const toast = document.getElementById('stockAlertToast');
+  if (toast) {
+    toast.textContent = message;
+    toast.hidden = false;
+    toast.classList.add('is-visible');
+    clearTimeout(stockToastTimer);
+    stockToastTimer = setTimeout(() => {
+      toast.classList.remove('is-visible');
+      setTimeout(() => {
+        if (!toast.classList.contains('is-visible')) toast.hidden = true;
+      }, 250);
+    }, 4500);
+  }
+  const feedbackEl = document.getElementById('orderFeedback');
+  if (feedbackEl) {
+    feedbackEl.textContent = message;
+    feedbackEl.hidden = false;
+  }
+}
+
+function applyStorePausedBannerUI() {
+  const banner = document.getElementById('storePausedBanner');
+  const textEl = document.getElementById('storePausedText');
+  const checkoutBtn = document.getElementById('checkoutBtn');
+  if (banner) {
+    banner.hidden = !TEQUECLUB_CONFIG.storePaused;
+  }
+  if (textEl && TEQUECLUB_CONFIG.pauseMessage) {
+    textEl.textContent = TEQUECLUB_CONFIG.pauseMessage;
+  }
+  if (checkoutBtn && TEQUECLUB_CONFIG.storePaused) {
+    checkoutBtn.disabled = true;
+  }
+}
+
+async function verifyProposedCartStock(proposedQuantities, proposedFlavors) {
+  const items = buildCartItemsPayload(proposedQuantities, proposedFlavors);
+  if (items.length === 0) return { ok: true };
+
+  try {
+    const res = await fetch('/api/stock-check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items })
+    });
+    const data = await res.json().catch(() => ({ ok: true }));
+    if (res.ok && data && typeof data.ok === 'boolean') {
+      return data;
+    }
+    return { ok: true };
+  } catch {
+    // Fallback seguro si no hay servidor (modo estático)
+    return { ok: true };
+  }
 }
 
 function getTotalDozensSelected() {
@@ -154,9 +260,31 @@ async function syncCatalogFromServer() {
       TEQUECLUB_CONFIG.sauces = data.sauces;
     }
     if (data.whatsappPhone) TEQUECLUB_CONFIG.whatsappPhone = data.whatsappPhone;
+    TEQUECLUB_CONFIG.storePaused = Boolean(data.storePaused);
+    TEQUECLUB_CONFIG.pauseMessage = data.pauseMessage || '';
+    if (data.flavorAvailability) {
+      TEQUECLUB_CONFIG.flavorAvailability = data.flavorAvailability;
+    }
     if (data.shipping && shippingWidget) {
       shippingWidget.updateConfig(data.shipping);
     }
+
+    applyStorePausedBannerUI();
+
+    // Si había una preselección por URL (?add=...) y está pausado o sin stock, validar y avisar
+    if (Object.keys(orderState.quantities).length > 0) {
+      const check = await verifyProposedCartStock(orderState.quantities, orderState.comboFlavors);
+      if (!check.ok) {
+        Object.keys(orderState.quantities).forEach((id) => {
+          delete orderState.quantities[id];
+          delete orderState.comboFlavors[id];
+        });
+        showStockAlert(
+          check.error || 'Este producto no tiene stock disponible en este momento.'
+        );
+      }
+    }
+
     renderPacks();
     renderSauces();
     updateOrderSummaryUI();
@@ -184,8 +312,12 @@ document.addEventListener('DOMContentLoaded', () => {
 function applyUrlPreselection() {
   try {
     const addId = new URLSearchParams(window.location.search).get('add');
-    if (addId && getAllRetailItems().some((item) => item.id === addId)) {
-      orderState.quantities[addId] = 1;
+    const item = getItemById(addId);
+    if (item) {
+      orderState.quantities[item.id] = 1;
+      if (isCombinableCombo(item)) {
+        orderState.comboFlavors[item.id] = buildPreferredSplit(Number(item.dozens || 0));
+      }
     }
   } catch {
     // Ignorar
@@ -242,20 +374,197 @@ function initHeaderAndDrawer() {
 }
 
 /* ==========================================================================
-   2. Render de Packs + Salsas Adicionales + Resumen
+   2. Render de Packs + Selector de Sabores (Combos) + Salsas + Resumen
    ========================================================================== */
-function setItemQuantity(itemId, nextQty) {
-  const safeQty = Math.max(0, nextQty);
-  if (safeQty === 0) {
+function commitCartUpdate(itemId, nextQty, nextFlavors = null) {
+  if (nextQty <= 0) {
     delete orderState.quantities[itemId];
+    delete orderState.comboFlavors[itemId];
   } else {
-    orderState.quantities[itemId] = safeQty;
+    orderState.quantities[itemId] = nextQty;
+    if (nextFlavors) {
+      orderState.comboFlavors[itemId] = { ...nextFlavors };
+    }
   }
-  updateItemCardUI(itemId, safeQty);
+  updateItemCardUI(itemId, nextQty);
   if (shippingWidget) {
     orderState.shippingQuote = shippingWidget.refresh();
   }
   updateOrderSummaryUI();
+}
+
+async function setItemQuantity(itemId, nextQty) {
+  const safeQty = Math.max(0, nextQty);
+  const currentQty = orderState.quantities[itemId] || 0;
+  const item = getItemById(itemId);
+  if (!item) return;
+
+  // Quitar unidades siempre se permite de inmediato sin esperar red
+  if (safeQty < currentQty) {
+    let trimmedFlavors = null;
+    if (isCombinableCombo(item) && safeQty > 0) {
+      const targetDozens = safeQty * Number(item.dozens || 0);
+      const prev = orderState.comboFlavors[itemId] || buildPreferredSplit(currentQty * Number(item.dozens || 0));
+      let q = Math.min(prev.queso, targetDozens);
+      let j = targetDozens - q;
+      if (j > prev.jyq) {
+        j = prev.jyq;
+        q = targetDozens - j;
+      }
+      trimmedFlavors = { queso: q, jyq: j };
+    }
+    commitCartUpdate(itemId, safeQty, trimmedFlavors);
+    return;
+  }
+
+  if (safeQty === currentQty) return;
+
+  if (TEQUECLUB_CONFIG.storePaused) {
+    showStockAlert(
+      TEQUECLUB_CONFIG.pauseMessage ||
+        'La tienda está pausada temporalmente. ¡Volvemos muy pronto!'
+    );
+    return;
+  }
+
+  if (item.outOfStock) {
+    showStockAlert(
+      `Sin stock disponible de ${item.name} en este momento. Probá con otro pack o escribinos por WhatsApp.`
+    );
+    return;
+  }
+
+  if (stockCheckInFlight) return;
+  stockCheckInFlight = true;
+
+  try {
+    const proposedQuantities = { ...orderState.quantities, [itemId]: safeQty };
+    const deltaDozens = (safeQty - currentQty) * Number(item.dozens || 0);
+
+    if (!isCombinableCombo(item)) {
+      const check = await verifyProposedCartStock(proposedQuantities, orderState.comboFlavors);
+      if (!check.ok) {
+        showStockAlert(
+          check.error || `Sin stock suficiente de ${item.name} en este momento.`
+        );
+        return;
+      }
+      commitCartUpdate(itemId, safeQty);
+      return;
+    }
+
+    // Para combos (Opción A): probamos el mix preferido y, si un sabor justo se quedó sin stock,
+    // intentamos automáticamente con las otras combinaciones válidas antes de rechazar.
+    const prevFlavors = orderState.comboFlavors[itemId] || { queso: 0, jyq: 0 };
+    const preferredDelta = buildPreferredSplit(deltaDozens);
+    const candidateDeltas = [
+      preferredDelta,
+      { queso: deltaDozens, jyq: 0 },
+      { queso: 0, jyq: deltaDozens }
+    ];
+    // Agregar otras combinaciones intermedias si deltaDozens >= 3
+    for (let q = deltaDozens - 1; q >= 1; q--) {
+      candidateDeltas.push({ queso: q, jyq: deltaDozens - q });
+    }
+
+    const seenKeys = new Set();
+    let lastError = '';
+    for (const d of candidateDeltas) {
+      const key = `${d.queso}:${d.jyq}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+
+      const candidateTotal = {
+        queso: prevFlavors.queso + d.queso,
+        jyq: prevFlavors.jyq + d.jyq
+      };
+      const proposedFlavors = { ...orderState.comboFlavors, [itemId]: candidateTotal };
+      const check = await verifyProposedCartStock(proposedQuantities, proposedFlavors);
+      if (check.ok) {
+        commitCartUpdate(itemId, safeQty, candidateTotal);
+        return;
+      }
+      lastError = check.error || lastError;
+    }
+
+    showStockAlert(
+      lastError || `No tenemos stock suficiente para sumar ${item.name} en este momento.`
+    );
+  } finally {
+    stockCheckInFlight = false;
+  }
+}
+
+async function shiftComboFlavor(packId, targetFlavor, delta) {
+  const item = getItemById(packId);
+  const qty = orderState.quantities[packId] || 0;
+  if (!item || !isCombinableCombo(item) || qty <= 0) return;
+
+  const totalDozens = qty * Number(item.dozens || 0);
+  const current = orderState.comboFlavors[packId] || buildPreferredSplit(totalDozens);
+
+  let nextQueso = current.queso;
+  let nextJyq = current.jyq;
+
+  if (targetFlavor === 'queso') {
+    nextQueso = Math.max(0, Math.min(totalDozens, current.queso + delta));
+    nextJyq = totalDozens - nextQueso;
+  } else {
+    nextJyq = Math.max(0, Math.min(totalDozens, current.jyq + delta));
+    nextQueso = totalDozens - nextJyq;
+  }
+
+  if (nextQueso === current.queso && nextJyq === current.jyq) return;
+  if (stockCheckInFlight) return;
+  stockCheckInFlight = true;
+
+  try {
+    const proposedFlavors = {
+      ...orderState.comboFlavors,
+      [packId]: { queso: nextQueso, jyq: nextJyq }
+    };
+    const check = await verifyProposedCartStock(orderState.quantities, proposedFlavors);
+    if (!check.ok) {
+      showStockAlert(
+        check.error || 'No tenemos stock suficiente de ese sabor para esa combinación en este momento.'
+      );
+      return;
+    }
+    commitCartUpdate(packId, qty, { queso: nextQueso, jyq: nextJyq });
+  } finally {
+    stockCheckInFlight = false;
+  }
+}
+
+function renderComboFlavorBoxHtml(pack, qty) {
+  if (!isCombinableCombo(pack) || qty <= 0) return '';
+  const totalDozens = qty * Number(pack.dozens || 0);
+  const flavors = orderState.comboFlavors[pack.id] || buildPreferredSplit(totalDozens);
+  return `
+    <div class="combo-flavor-picker" data-flavor-picker="${pack.id}">
+      <div class="combo-flavor-head">
+        <span>Elegí tus sabores (${totalDozens} doc.):</span>
+      </div>
+      <div class="combo-flavor-rows">
+        <div class="combo-flavor-row">
+          <span class="combo-flavor-name">Queso</span>
+          <div class="combo-flavor-stepper">
+            <button type="button" class="flavor-step-btn" data-flavor-pack="${pack.id}" data-flavor="queso" data-delta="-1" aria-label="Menos docenas de queso" ${flavors.queso <= 0 ? 'disabled' : ''}>−</button>
+            <strong data-flavor-val="${pack.id}:queso">${flavors.queso}</strong>
+            <button type="button" class="flavor-step-btn" data-flavor-pack="${pack.id}" data-flavor="queso" data-delta="1" aria-label="Más docenas de queso" ${flavors.queso >= totalDozens ? 'disabled' : ''}>+</button>
+          </div>
+        </div>
+        <div class="combo-flavor-row">
+          <span class="combo-flavor-name">Jamón y Queso</span>
+          <div class="combo-flavor-stepper">
+            <button type="button" class="flavor-step-btn" data-flavor-pack="${pack.id}" data-flavor="jyq" data-delta="-1" aria-label="Menos docenas de jamón y queso" ${flavors.jyq <= 0 ? 'disabled' : ''}>−</button>
+            <strong data-flavor-val="${pack.id}:jyq">${flavors.jyq}</strong>
+            <button type="button" class="flavor-step-btn" data-flavor-pack="${pack.id}" data-flavor="jyq" data-delta="1" aria-label="Más docenas de jamón y queso" ${flavors.jyq >= totalDozens ? 'disabled' : ''}>+</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 let packsGridListenerAttached = false;
@@ -277,6 +586,9 @@ function renderPacks() {
           <h3>${pack.name}</h3>
           <p class="pack-desc">${pack.description}</p>
         </div>
+        <div class="combo-flavor-slot" data-flavor-slot="${pack.id}">
+          ${renderComboFlavorBoxHtml(pack, qty)}
+        </div>
         <div class="pack-footer">
           <span class="pack-price">${formatARS(pack.price)}</span>
           <div class="qty-stepper" aria-label="Cantidad de ${pack.name}">
@@ -293,6 +605,15 @@ function renderPacks() {
   if (!packsGridListenerAttached) {
     packsGridListenerAttached = true;
     grid.addEventListener('click', (e) => {
+      const flavorBtn = e.target.closest('.flavor-step-btn');
+      if (flavorBtn) {
+        shiftComboFlavor(
+          flavorBtn.dataset.flavorPack,
+          flavorBtn.dataset.flavor,
+          Number(flavorBtn.dataset.delta || 0)
+        );
+        return;
+      }
       const btn = e.target.closest('.qty-btn');
       if (!btn) return;
       const id = btn.dataset.id;
@@ -358,6 +679,12 @@ function updateItemCardUI(itemId, qty) {
   const decBtn = card.querySelector('[data-action="dec"]');
   if (valEl) valEl.textContent = qty;
   if (decBtn) decBtn.disabled = qty === 0;
+
+  const flavorSlot = card.querySelector(`[data-flavor-slot="${itemId}"]`);
+  const item = getItemById(itemId);
+  if (flavorSlot && item && isCombinableCombo(item)) {
+    flavorSlot.innerHTML = renderComboFlavorBoxHtml(item, qty);
+  }
 }
 
 function updateOrderSummaryUI() {
@@ -387,10 +714,14 @@ function updateOrderSummaryUI() {
       totalUnits += qty * Number(item.yieldUnits || 0);
       totalDozens += qty * Number(item.dozens || 0);
       totalItemsCount += qty;
+      const flavorText =
+        isCombinableCombo(item) && orderState.comboFlavors[item.id]
+          ? ` · ${formatComboFlavorLabel(orderState.comboFlavors[item.id])}`
+          : '';
       const subText =
         item.category === 'sauce'
           ? `Adicional · ${item.weight}`
-          : `${qty * item.yieldUnits} tequeños (${qty * item.dozens} doc.)`;
+          : `${qty * item.yieldUnits} tequeños (${qty * item.dozens} doc.)${flavorText}`;
 
       rows.push(`
         <li class="order-item-row">
@@ -580,6 +911,7 @@ function initOrderBuilder() {
       showFeedback('');
       Object.keys(orderState.quantities).forEach((id) => {
         delete orderState.quantities[id];
+        delete orderState.comboFlavors[id];
         updateItemCardUI(id, 0);
       });
       if (shippingWidget) orderState.shippingQuote = shippingWidget.refresh();
@@ -591,9 +923,15 @@ function initOrderBuilder() {
     checkoutBtn.addEventListener('click', async () => {
       showFeedback('');
 
-      const items = getAllRetailItems()
-        .filter((p) => (orderState.quantities[p.id] || 0) > 0)
-        .map((p) => ({ id: p.id, qty: orderState.quantities[p.id] }));
+      if (TEQUECLUB_CONFIG.storePaused) {
+        showFeedback(
+          TEQUECLUB_CONFIG.pauseMessage ||
+            'La tienda está pausada temporalmente. ¡Volvemos muy pronto!'
+        );
+        return;
+      }
+
+      const items = buildCartItemsPayload();
 
       if (items.length === 0) {
         showFeedback('Sumá al menos un pack de tequeños antes de continuar al pago.');

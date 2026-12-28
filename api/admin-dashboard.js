@@ -10,7 +10,12 @@
 import { requireAdminSession } from '../lib/admin-auth.js';
 import { buildAdminDashboardData } from '../lib/admin-service.js';
 import { sendJson } from '../lib/security.js';
-import { listOrders, listWholesaleLeads } from '../lib/store.js';
+import {
+  getInventorySnapshot,
+  getStoreSettings,
+  listOrders,
+  listWholesaleLeads
+} from '../lib/store.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -21,12 +26,20 @@ export default async function handler(req, res) {
   if (!session) return;
 
   try {
-    const [orders, wholesaleLeads] = await Promise.all([
+    const [orders, wholesaleLeads, invSnap, settingsSnap] = await Promise.all([
       listOrders({ limit: 600 }),
-      listWholesaleLeads({ limit: 600 })
+      listWholesaleLeads({ limit: 600 }),
+      getInventorySnapshot(),
+      getStoreSettings()
     ]);
 
-    const dashboard = buildAdminDashboardData({ orders, wholesaleLeads });
+    const dashboard = buildAdminDashboardData({
+      orders,
+      wholesaleLeads,
+      inventory: invSnap.items,
+      storeSettings: settingsSnap.settings,
+      inventoryReady: invSnap.ready && settingsSnap.ready
+    });
     return sendJson(res, 200, dashboard);
   } catch (err) {
     console.error('[admin-dashboard] Error consultando base de datos:', err);

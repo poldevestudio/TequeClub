@@ -67,6 +67,7 @@ create table if not exists public.orders (
   mp_payment_status text,
   paid_at timestamptz,
   owner_notified_at timestamptz,
+  stock_deducted_at timestamptz,
   crm_status text not null default 'nuevo'
     check (crm_status in ('nuevo', 'contactado', 'negociando', 'cliente', 'descartado')),
   fulfillment_status text not null default 'por_coordinar'
@@ -86,7 +87,46 @@ create unique index if not exists idx_orders_mp_payment_id
 -- Seguridad: habilitar RLS sin políticas públicas (solo accede el backend con service_role)
 alter table public.orders enable row level security;
 
+-- 3. Inventario privado (freezer y salsas) + configuración de pausa de tienda
+create table if not exists public.inventory (
+  sku text primary key,
+  label text not null,
+  unit text not null default 'unidades',
+  stock integer not null default 0 check (stock >= 0),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.inventory enable row level security;
+
+insert into public.inventory (sku, label, unit, stock)
+values
+  ('dozens_queso', 'Tequeños Clásicos de Queso', 'docenas', 0),
+  ('dozens_jyq', 'Tequeños Jamón y Queso', 'docenas', 0),
+  ('salsa-cheddar', 'Salsa Cheddar (90 g)', 'potecitos', 0),
+  ('salsa-morron', 'Salsa de Morrón (90 g)', 'potecitos', 0),
+  ('salsa-apio', 'Salsa de Apio (90 g)', 'potecitos', 0)
+on conflict (sku) do nothing;
+
+create table if not exists public.store_settings (
+  id text primary key,
+  store_paused boolean not null default false,
+  pause_message text not null default 'Estamos reponiendo stock y coordinando entregas. ¡Volvemos muy pronto!',
+  updated_at timestamptz not null default now()
+);
+
+alter table public.store_settings enable row level security;
+
+insert into public.store_settings (id, store_paused, pause_message)
+values (
+  'default',
+  false,
+  'Estamos reponiendo stock y coordinando entregas. ¡Volvemos muy pronto!'
+)
+on conflict (id) do nothing;
+
 -- Permisos explícitos para el rol backend service_role (requerido en proyectos nuevos de Supabase)
 grant usage on schema public to service_role;
 grant select, insert, update, delete on public.wholesale_leads to service_role;
 grant select, insert, update, delete on public.orders to service_role;
+grant select, insert, update, delete on public.inventory to service_role;
+grant select, insert, update, delete on public.store_settings to service_role;
