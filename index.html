@@ -166,7 +166,7 @@
                 <p>1 docena (12 u.) congelados. Bastón generoso de queso semiduro real envuelto en masa bien crocante.</p>
               </div>
               <div class="carta-card-foot">
-                <div class="carta-price">$11.500<small>12 unidades</small></div>
+                <div class="carta-price" data-pack-price="queso-12">$11.500<small>12 unidades</small></div>
                 <a href="pedir.html?add=queso-12" class="btn btn-green btn-sm">Pedir</a>
               </div>
             </div>
@@ -183,7 +183,7 @@
                 <p>1 docena (12 u.) congelados. Jamón cocido seleccionado y mucho queso fundente, listos en minutos.</p>
               </div>
               <div class="carta-card-foot">
-                <div class="carta-price">$13.000<small>12 unidades</small></div>
+                <div class="carta-price" data-pack-price="jyq-12">$13.000<small>12 unidades</small></div>
                 <a href="pedir.html?add=jyq-12" class="btn btn-green btn-sm">Pedir</a>
               </div>
             </div>
@@ -200,7 +200,7 @@
                 <p>2 docenas (24 u.) combinables entre Queso y JyQ. Incluye envío gratis en Anillo 0 y Anillo 1.</p>
               </div>
               <div class="carta-card-foot">
-                <div class="carta-price">$23.000<small>$11.500 c/doc.</small></div>
+                <div class="carta-price" data-pack-price="combo-juntada-24">$23.000<small>$11.500 c/doc.</small></div>
                 <a href="pedir.html?add=combo-juntada-24" class="btn btn-green btn-sm">Pedir</a>
               </div>
             </div>
@@ -217,7 +217,7 @@
                 <p>4 docenas (48 u.) combinables a precio especial y envío gratis en los 4 anillos de cobertura.</p>
               </div>
               <div class="carta-card-foot">
-                <div class="carta-price">$42.000<small>$10.500 c/doc.</small></div>
+                <div class="carta-price" data-pack-price="combo-evento-48">$42.000<small>$10.500 c/doc.</small></div>
                 <a href="pedir.html?add=combo-evento-48" class="btn btn-green btn-sm">Pedir</a>
               </div>
             </div>
@@ -473,6 +473,29 @@
           }).addTo(m);
         });
       }
+
+      // Sincronización de precios vigentes desde /api/catalog en las tarjetas de la Home
+      fetch('/api/catalog', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data || !Array.isArray(data.packs)) return;
+          const byId = new Map(data.packs.map((p) => [p.id, p]));
+          const fmt = (n) => '$' + Number(n || 0).toLocaleString('es-AR');
+          document.querySelectorAll('[data-pack-price]').forEach((el) => {
+            const pack = byId.get(el.dataset.packPrice);
+            if (!pack) return;
+            const sub =
+              Number(pack.dozens || 1) > 1
+                ? `${fmt(Math.round(pack.price / pack.dozens))} c/doc.`
+                : '12 unidades';
+            el.textContent = '';
+            el.append(document.createTextNode(fmt(pack.price)));
+            const small = document.createElement('small');
+            small.textContent = sub;
+            el.append(small);
+          });
+        })
+        .catch(() => {});
     })();
   </script>
 </body>

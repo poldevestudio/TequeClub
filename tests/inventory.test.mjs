@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { RETAIL_ITEMS_BY_ID, RETAIL_PACKS, SAUCE_ADDONS } from '../lib/catalog.js';
+import {
+  DEFAULT_BASE_PRICES,
+  RETAIL_ITEMS_BY_ID,
+  RETAIL_PACKS,
+  SAUCE_ADDONS,
+  computeCatalogPricing
+} from '../lib/catalog.js';
 import {
   buildPublicAvailabilityFlags,
   computeInventoryConsumption,
@@ -128,4 +134,76 @@ test('validateAdminInventoryPatch valida estrictamente enteros y estado de pausa
   assert.equal(validateAdminInventoryPatch({ stock: { dozens_queso: -1 } }).ok, false);
   assert.equal(validateAdminInventoryPatch({ stock: { sku_trucho: 5 } }).ok, false);
   assert.equal(validateAdminInventoryPatch({ storePaused: 'si' }).ok, false);
+});
+
+test('computeCatalogPricing preserva precios oficiales por defecto y traslada porcentajes a todos los packs', () => {
+  // 1. Valores por defecto exactos
+  const base = computeCatalogPricing(DEFAULT_BASE_PRICES);
+  assert.equal(base.retailItemsById.get('queso-12').price, 11500);
+  assert.equal(base.retailItemsById.get('jyq-12').price, 13000);
+  assert.equal(base.retailItemsById.get('combo-juntada-24').price, 23000);
+  assert.equal(base.retailItemsById.get('combo-freezer-36').price, 33000);
+  assert.equal(base.retailItemsById.get('combo-evento-48').price, 42000);
+  assert.equal(base.wholesalePacksById.get('mayorista-10doc').price, 72000);
+  assert.equal(base.wholesalePacksById.get('mayorista-20doc').price, 132000);
+  assert.equal(base.wholesalePacksById.get('mayorista-30doc').price, 189000);
+
+  // 2. Aumento uniforme del +20% en ambos packs base -> combos suben exactamente +20%
+  const plus20 = computeCatalogPricing({ queso12: 13800, jyq12: 15600 });
+  assert.equal(plus20.retailItemsById.get('queso-12').price, 13800);
+  assert.equal(plus20.retailItemsById.get('jyq-12').price, 15600);
+  assert.equal(plus20.retailItemsById.get('combo-juntada-24').price, 27600);
+  assert.equal(plus20.retailItemsById.get('combo-freezer-36').price, 39600);
+  assert.equal(plus20.retailItemsById.get('combo-evento-48').price, 50400);
+  assert.match(plus20.retailItemsById.get('combo-evento-48').yieldLabel, /\$12\.600 c\/doc\./);
+  assert.match(plus20.retailItemsById.get('combo-evento-48').description, /\$12\.600/);
+
+  // 3. Aumento asimétrico (solo sube Jamón y Queso) -> traslada proporcionalmente al promedio y mantiene dips fijos
+  const asym = computeCatalogPricing({ queso12: 11500, jyq12: 14500 });
+  assert.equal(asym.basePrices.avgPerDozen, 13000);
+  assert.equal(asym.retailItemsById.get('combo-juntada-24').price, 24400); // $12.200/doc * 2
+  assert.equal(asym.retailItemsById.get('combo-freezer-36').price, 35100); // $11.700/doc * 3
+  assert.equal(asym.retailItemsById.get('combo-evento-48').price, 44400); // $11.100/doc * 4
+  assert.equal(asym.retailItemsById.get('salsa-cheddar').price, 1500);
+});
+
+test('validateAdminInventoryPatch solo permite editar precios de 1 docena de Queso y 1 docena de JyQ', () => {
+  const valid = validateAdminInventoryPatch({
+    prices: { queso12: 13000, jyq12: 15000 }
+  });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.settingsPatch.price_queso_12, 13000);
+  assert.equal(valid.settingsPatch.price_jyq_12, 15000);
+
+  // Rechaza intentos de inyectar precios directos en combos u otros SKUs
+  assert.equal(
+    validateAdminInventoryPatch({
+      prices: { queso12: 13000, jyq12: 15000, 'combo-juntada-24': 1000 }
+    }).ok,
+    false
+  );
+  // Rechaza decimales, faltantes o fuera de rango
+  assert.equal(validateAdminInventoryPatch({ prices: { queso12: 500, jyq12: 15000 } }).ok, false);
+  assert.equal(validateAdminInventoryPatch({ prices: { queso12: 12000.5, jyq12: 15000 } }).ok, false);
+  assert.equal(validateAdminInventoryPatch({ prices: { queso12: 12000 } }).ok, false);
+});
+
+test('validateAndBuildOrderDraft cobra usando los precios base dinámicos vigentes en el servidor', () => {
+  const draftRes = validateAndBuildOrderDraft(
+    {
+      orderType: 'retail',
+      items: [
+        { id: 'queso-12', qty: 1 },
+        { id: 'combo-juntada-24', qty: 1, flavors: { queso: 1, jyq: 1 } },
+        { id: 'salsa-cheddar', qty: 1 }
+      ],
+      deliveryMode: 'retiro',
+      customer: { name: 'Lucas', phone: '1155559999' }
+    },
+    { basePrices: { queso12: 13800, jyq12: 15600 } }
+  );
+
+  assert.equal(draftRes.ok, true);
+  assert.equal(draftRes.draft.subtotal_ars, 13800 + 27600 + 1500);
+  assert.equal(draftRes.draft.total_ars, 42900);
 });

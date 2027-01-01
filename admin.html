@@ -96,6 +96,10 @@
           <strong>Falta activar las tablas de Stock:</strong> ejecutá una sola vez <code>supabase/migration-inventory.sql</code> en el SQL Editor de Supabase para guardar tu stock y pausa de tienda.
         </div>
 
+        <div class="admin-banner is-warning" id="pricingMigrationNotice" hidden>
+          <strong>Falta activar las columnas de Precios:</strong> ejecutá una sola vez <code>supabase/migration-pricing.sql</code> en el SQL Editor de Supabase para guardar cambios de precios desde este panel.
+        </div>
+
         <div class="admin-banner is-error" id="dashboardError" role="alert" hidden></div>
 
         <section class="admin-kpi-grid" id="kpiGrid" aria-label="Resumen general del negocio"></section>

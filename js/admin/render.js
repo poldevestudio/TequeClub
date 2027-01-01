@@ -35,7 +35,7 @@ const TAB_DESCRIPTIONS = {
   completed_orders:
     '<strong>Pedidos ya realizados:</strong> compras minoristas y mayoristas con pago aprobado por Mercado Pago. Desde acá podés coordinar la entrega por WhatsApp y marcar cuáles ya entregaste.',
   inventory:
-    '<strong>Stock privado y pausa de tienda:</strong> tus clientes <strong>nunca ven estas cantidades</strong>. Si intentan sumar un producto sin stock suficiente, reciben una alerta automática. Al acreditarse un pago en Mercado Pago, el stock se descuenta solo.'
+    '<strong>Stock privado, precios y pausa de tienda:</strong> tus clientes <strong>nunca ven las cantidades de stock</strong>. Al acreditarse un pago en Mercado Pago, el stock se descuenta solo. Además podés ajustar el precio de 1 docena de Queso y 1 docena de Jamón y Queso y el resto de los packs se recalculan automáticamente.'
 };
 
 export function renderTabIntro(tabKey) {
@@ -556,14 +556,112 @@ export function renderDetailModalBody(kind, record) {
 }
 
 /* ==========================================================================
-   PESTAÑA 4: STOCK PRIVADO Y PAUSA DE TIENDA
+   PESTAÑA 4: STOCK PRIVADO, PRECIOS BASE Y PAUSA DE TIENDA
    ========================================================================== */
-export function renderInventoryTab(inventory, storeSettings) {
+const FALLBACK_DERIVED_PACKS = [
+  { id: 'combo-juntada-24', name: 'Combo Juntada', weight: '2 docenas', dozens: 2, ratio: 11500 / 12250, isWholesale: false },
+  { id: 'combo-freezer-36', name: 'Combo Freezer', weight: '3 docenas', dozens: 3, ratio: 11000 / 12250, isWholesale: false },
+  { id: 'combo-evento-48', name: 'Combo Evento / Cumple', weight: '4 docenas', dozens: 4, ratio: 10500 / 12250, isWholesale: false },
+  { id: 'mayorista-10doc', name: 'Caja Comercio / Bar & Cancha', weight: '10 docenas', dozens: 10, ratio: 7200 / 12250, isWholesale: true },
+  { id: 'mayorista-20doc', name: 'Caja Alto Volumen', weight: '20 docenas', dozens: 20, ratio: 6600 / 12250, isWholesale: true },
+  { id: 'mayorista-30doc', name: 'Caja Eventos / Distribuidor', weight: '30 docenas', dozens: 30, ratio: 6300 / 12250, isWholesale: true }
+];
+
+function roundPriceToHundred(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return 100;
+  return Math.max(100, Math.round(num / 100) * 100);
+}
+
+function formatDiscountBadge(ratio) {
+  const pct = Math.round((1 - Number(ratio || 1)) * 1000) / 10;
+  if (pct <= 0) return 'Base';
+  return `−${pct.toLocaleString('es-AR', { maximumFractionDigits: 1 })}%`;
+}
+
+export function renderPricingPreviewMarkup(queso12, jyq12, pricingMeta = null, savedBase = null) {
+  const q = Number(queso12);
+  const j = Number(jyq12);
+  const valid = Number.isFinite(q) && q >= 1000 && Number.isFinite(j) && j >= 1000;
+
+  if (!valid) {
+    return `
+      <div class="admin-pricing-invalid-note">
+        Ingresá valores válidos (desde $1.000) en ambos packs de 1 docena para calcular la conversión automática.
+      </div>
+    `;
+  }
+
+  const avg = (q + j) / 2;
+  const savedAvg =
+    savedBase && Number.isFinite(savedBase.queso12) && Number.isFinite(savedBase.jyq12)
+      ? (savedBase.queso12 + savedBase.jyq12) / 2
+      : avg;
+
+  const retailSource =
+    pricingMeta?.retailPacks?.filter((p) => Number(p.dozens || 0) > 1 && p.ratio) ||
+    FALLBACK_DERIVED_PACKS.filter((p) => !p.isWholesale);
+
+  const wholesaleSource =
+    pricingMeta?.wholesalePacks?.filter((p) => p.ratio) ||
+    FALLBACK_DERIVED_PACKS.filter((p) => p.isWholesale);
+
+  const renderDerivedRow = (pack) => {
+    const perDozen = roundPriceToHundred(avg * pack.ratio);
+    const total = perDozen * pack.dozens;
+    const savedPerDozen = roundPriceToHundred(savedAvg * pack.ratio);
+    const savedTotal = savedPerDozen * pack.dozens;
+    const changed = total !== savedTotal;
+
+    return `
+      <div class="admin-pricing-derived-row ${changed ? 'is-changed' : ''}">
+        <div class="admin-pricing-derived-info">
+          <div class="admin-cell-primary">
+            ${escapeHtml(pack.name)}
+            <span class="admin-badge tone-info">${escapeHtml(formatDiscountBadge(pack.ratio))}</span>
+          </div>
+          <div class="admin-cell-sub">${escapeHtml(pack.weight)} · ${escapeHtml(formatARS(perDozen))} c/doc.</div>
+        </div>
+        <div class="admin-pricing-derived-price">
+          ${changed ? `<span class="admin-pricing-old">${escapeHtml(formatARS(savedTotal))}</span>` : ''}
+          <strong>${escapeHtml(formatARS(total))}</strong>
+        </div>
+      </div>
+    `;
+  };
+
+  const retailRows = retailSource.map(renderDerivedRow).join('');
+  const wholesaleRows = wholesaleSource.map(renderDerivedRow).join('');
+  const saucePrice = pricingMeta?.saucesPrice ?? 1500;
+
+  return `
+    <div class="admin-stock-group-label" style="margin-top:16px;">
+      Conversión automática · Combos minoristas (solo lectura)
+    </div>
+    <div class="admin-pricing-derived-list">${retailRows}</div>
+
+    <details class="admin-pricing-wholesale-details">
+      <summary>Ver conversión en cajas mayoristas (10, 20 y 30 doc.) y dips</summary>
+      <div class="admin-pricing-derived-list" style="margin-top:10px;">${wholesaleRows}</div>
+      <div class="admin-pricing-fixed-note">
+        Dips adicionales (potecitos de 90 g: Cheddar, Morrón y Apio): <strong>${escapeHtml(formatARS(saucePrice))} c/u</strong> (precio fijo).
+      </div>
+    </details>
+  `;
+}
+
+export function renderInventoryTab(inventory, storeSettings, pricing = null) {
   const inv = inventory || {};
   const settings = storeSettings || {
     store_paused: false,
-    pause_message: 'Estamos reponiendo stock y coordinando entregas. ¡Volvemos muy pronto!'
+    pause_message: 'Estamos reponiendo stock y coordinando entregas. ¡Volvemos muy pronto!',
+    price_queso_12: 11500,
+    price_jyq_12: 13000
   };
+
+  const baseQueso = Number(pricing?.basePrices?.queso12 ?? settings.price_queso_12 ?? 11500);
+  const baseJyq = Number(pricing?.basePrices?.jyq12 ?? settings.price_jyq_12 ?? 13000);
+  const baseAvg = (baseQueso + baseJyq) / 2;
 
   const skuOrder = [
     'dozens_queso',
@@ -665,6 +763,91 @@ export function renderInventoryTab(inventory, storeSettings) {
 
           <div class="admin-stock-actions" style="justify-content:flex-end;">
             <button type="submit" class="btn btn-primary btn-sm" id="saveStoreSettingsBtn">Guardar estado</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="admin-stock-card admin-pricing-card">
+        <div class="admin-stock-card-head">
+          <div>
+            <h3>Precios de la tienda</h3>
+            <p>Solo se editan los precios de <strong>1 docena de Queso</strong> y <strong>1 docena de Jamón y Queso</strong>. Los combos y packs mayores se actualizan solos manteniendo los porcentajes vigentes.</p>
+          </div>
+          <div class="admin-stock-summary-pill">
+            <strong id="adminPricingAvgLabel">${escapeHtml(formatARS(Math.round(baseAvg)))}</strong>
+            <span>Promedio base / doc.</span>
+          </div>
+        </div>
+
+        <form id="adminPricingForm" novalidate>
+          <div class="admin-pricing-inputs-grid">
+            <div class="admin-pricing-base-box">
+              <div class="admin-pricing-base-head">
+                <span class="admin-pricing-pack-tag">1 docena · 12 tequeños</span>
+                <h4>Pack Clásicos de Queso</h4>
+              </div>
+              <div class="admin-pricing-input-row">
+                <label class="admin-currency-input" for="priceQueso12Input">
+                  <span>$</span>
+                  <input
+                    type="number"
+                    id="priceQueso12Input"
+                    data-price-base="queso12"
+                    min="1000"
+                    max="500000"
+                    step="100"
+                    value="${baseQueso}"
+                    required
+                    aria-label="Precio de 1 docena de Clásicos de Queso"
+                  >
+                </label>
+                <div class="admin-pricing-steppers">
+                  <button type="button" class="admin-stock-step" data-price-delta="-500" data-price-target="queso12" aria-label="Restar 500 pesos a Queso">−500</button>
+                  <button type="button" class="admin-stock-step is-bulk" data-price-delta="500" data-price-target="queso12" aria-label="Sumar 500 pesos a Queso">+500</button>
+                  <button type="button" class="admin-stock-step is-bulk" data-price-delta="1000" data-price-target="queso12" aria-label="Sumar 1000 pesos a Queso">+1000</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="admin-pricing-base-box">
+              <div class="admin-pricing-base-head">
+                <div class="admin-pricing-badges-row">
+                  <span class="admin-pricing-pack-tag">1 docena · 12 tequeños</span>
+                  <span class="admin-badge tone-danger">Favorito</span>
+                </div>
+                <h4>Pack Jamón y Queso</h4>
+              </div>
+              <div class="admin-pricing-input-row">
+                <label class="admin-currency-input" for="priceJyq12Input">
+                  <span>$</span>
+                  <input
+                    type="number"
+                    id="priceJyq12Input"
+                    data-price-base="jyq12"
+                    min="1000"
+                    max="500000"
+                    step="100"
+                    value="${baseJyq}"
+                    required
+                    aria-label="Precio de 1 docena de Jamón y Queso"
+                  >
+                </label>
+                <div class="admin-pricing-steppers">
+                  <button type="button" class="admin-stock-step" data-price-delta="-500" data-price-target="jyq12" aria-label="Restar 500 pesos a Jamón y Queso">−500</button>
+                  <button type="button" class="admin-stock-step is-bulk" data-price-delta="500" data-price-target="jyq12" aria-label="Sumar 500 pesos a Jamón y Queso">+500</button>
+                  <button type="button" class="admin-stock-step is-bulk" data-price-delta="1000" data-price-target="jyq12" aria-label="Sumar 1000 pesos a Jamón y Queso">+1000</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="adminPricingPreview">
+            ${renderPricingPreviewMarkup(baseQueso, baseJyq, pricing, { queso12: baseQueso, jyq12: baseJyq })}
+          </div>
+
+          <div class="admin-stock-actions">
+            <button type="button" class="admin-btn admin-btn-ghost" id="resetPricesBtn" disabled>Descartar cambios</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="savePricesBtn">Guardar precios</button>
           </div>
         </form>
       </section>

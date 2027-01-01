@@ -18,6 +18,7 @@ import {
   buildCompletedOrderWaUrl,
   buildRetailLeadWaUrl,
   buildWholesaleLeadWaUrl,
+  formatARS,
   formatDateTimeAR,
   getFullName
 } from './formatters.js';
@@ -27,6 +28,7 @@ import {
   renderDetailModalBody,
   renderInventoryTab,
   renderKpis,
+  renderPricingPreviewMarkup,
   renderRetailLeadsTab,
   renderTabIntro,
   renderWholesaleLeadsTab
@@ -44,7 +46,8 @@ const state = {
     completedOrders: [],
     inventory: null,
     storeSettings: null,
-    meta: { crmColumnsReady: true, inventoryReady: true, generatedAt: null }
+    pricing: null,
+    meta: { crmColumnsReady: true, inventoryReady: true, pricingReady: true, generatedAt: null }
   },
   selectedRecord: null // { kind: 'retail_lead' | 'wholesale_lead' | 'completed_order', entity, id }
 };
@@ -69,6 +72,7 @@ const dom = {
   logoutBtn: document.getElementById('logoutBtn'),
   migrationNotice: document.getElementById('migrationNotice'),
   inventoryMigrationNotice: document.getElementById('inventoryMigrationNotice'),
+  pricingMigrationNotice: document.getElementById('pricingMigrationNotice'),
   dashboardError: document.getElementById('dashboardError'),
 
   kpiGrid: document.getElementById('kpiGrid'),
@@ -248,8 +252,16 @@ function syncFilterSelects() {
 }
 
 function renderDashboard() {
-  const { summary, retailLeads, wholesaleLeads, completedOrders, inventory, storeSettings, meta } =
-    state.dashboard;
+  const {
+    summary,
+    retailLeads,
+    wholesaleLeads,
+    completedOrders,
+    inventory,
+    storeSettings,
+    pricing,
+    meta
+  } = state.dashboard;
 
   dom.countRetailLeads.textContent = String(retailLeads.length);
   dom.countWholesaleLeads.textContent = String(wholesaleLeads.length);
@@ -278,6 +290,9 @@ function renderDashboard() {
   if (dom.inventoryMigrationNotice) {
     dom.inventoryMigrationNotice.hidden = meta?.inventoryReady !== false;
   }
+  if (dom.pricingMigrationNotice) {
+    dom.pricingMigrationNotice.hidden = meta?.pricingReady !== false;
+  }
 
   if (dom.lastUpdatedLabel && meta?.generatedAt) {
     dom.lastUpdatedLabel.textContent = `Actualizado: ${formatDateTimeAR(meta.generatedAt)}`;
@@ -288,7 +303,7 @@ function renderDashboard() {
   if (dom.resultsBar) dom.resultsBar.hidden = isInventoryTab;
 
   if (isInventoryTab) {
-    dom.panelContent.innerHTML = renderInventoryTab(inventory, storeSettings);
+    dom.panelContent.innerHTML = renderInventoryTab(inventory, storeSettings, pricing);
     return;
   }
 
@@ -446,6 +461,51 @@ async function handleSaveFollowUp(e) {
   }
 }
 
+function refreshPricingPreviewInDom() {
+  const qInput = document.getElementById('priceQueso12Input');
+  const jInput = document.getElementById('priceJyq12Input');
+  const previewEl = document.getElementById('adminPricingPreview');
+  const avgEl = document.getElementById('adminPricingAvgLabel');
+  const resetBtn = document.getElementById('resetPricesBtn');
+  if (!qInput || !jInput || !previewEl) return;
+
+  const qVal = Math.round(Number(qInput.value));
+  const jVal = Math.round(Number(jInput.value));
+  const savedBase = {
+    queso12: Number(
+      state.dashboard.pricing?.basePrices?.queso12 ??
+        state.dashboard.storeSettings?.price_queso_12 ??
+        11500
+    ),
+    jyq12: Number(
+      state.dashboard.pricing?.basePrices?.jyq12 ??
+        state.dashboard.storeSettings?.price_jyq_12 ??
+        13000
+    )
+  };
+
+  if (avgEl) {
+    const valid = Number.isFinite(qVal) && qVal >= 1000 && Number.isFinite(jVal) && jVal >= 1000;
+    avgEl.textContent = valid ? formatARS(Math.round((qVal + jVal) / 2)) : '—';
+  }
+
+  const detailsWasOpen = Boolean(previewEl.querySelector('details')?.open);
+  previewEl.innerHTML = renderPricingPreviewMarkup(
+    qVal,
+    jVal,
+    state.dashboard.pricing,
+    savedBase
+  );
+  if (detailsWasOpen) {
+    const nextDetails = previewEl.querySelector('details');
+    if (nextDetails) nextDetails.open = true;
+  }
+
+  if (resetBtn) {
+    resetBtn.disabled = qVal === savedBase.queso12 && jVal === savedBase.jyq12;
+  }
+}
+
 /* --- Eventos --- */
 function bindEvents() {
   // Mostrar/ocultar contraseña en login
@@ -552,6 +612,39 @@ function bindEvents() {
       return;
     }
 
+    const priceStepBtn = e.target.closest('[data-price-delta]');
+    if (priceStepBtn) {
+      const target = priceStepBtn.dataset.priceTarget;
+      const delta = Number(priceStepBtn.dataset.priceDelta || 0);
+      const input = dom.panelContent.querySelector(`[data-price-base="${target}"]`);
+      if (input) {
+        const current = Math.round(Number(input.value) || 0);
+        const nextVal = Math.max(1000, Math.min(500000, current + delta));
+        input.value = String(nextVal);
+        refreshPricingPreviewInDom();
+      }
+      return;
+    }
+
+    if (e.target.closest('#resetPricesBtn')) {
+      const qInput = document.getElementById('priceQueso12Input');
+      const jInput = document.getElementById('priceJyq12Input');
+      const savedQ = Number(
+        state.dashboard.pricing?.basePrices?.queso12 ??
+          state.dashboard.storeSettings?.price_queso_12 ??
+          11500
+      );
+      const savedJ = Number(
+        state.dashboard.pricing?.basePrices?.jyq12 ??
+          state.dashboard.storeSettings?.price_jyq_12 ??
+          13000
+      );
+      if (qInput) qInput.value = String(savedQ);
+      if (jInput) jInput.value = String(savedJ);
+      refreshPricingPreviewInDom();
+      return;
+    }
+
     if (e.target.closest('#zeroAllStockBtn')) {
       dom.panelContent.querySelectorAll('[data-stock-input]').forEach((input) => {
         input.value = '0';
@@ -563,6 +656,13 @@ function bindEvents() {
     const btn = e.target.closest('[data-open-detail]');
     if (!btn) return;
     openDetailModal(btn.dataset.openDetail, btn.dataset.id);
+  });
+
+  // Recalcular vista previa de precios en vivo al tipear en Queso o Jamón y Queso
+  dom.panelContent?.addEventListener('input', (e) => {
+    if (e.target.matches('[data-price-base]')) {
+      refreshPricingPreviewInDom();
+    }
   });
 
   // Guardar stock o estado de pausa de tienda desde pestaña Stock y Tienda
@@ -636,6 +736,62 @@ function bindEvents() {
         if (saveBtn) {
           saveBtn.disabled = false;
           saveBtn.textContent = 'Guardar estado';
+        }
+      }
+      return;
+    }
+
+    if (e.target.id === 'adminPricingForm') {
+      e.preventDefault();
+      setBanner(dom.dashboardError, '');
+      const saveBtn = document.getElementById('savePricesBtn');
+      const qInput = document.getElementById('priceQueso12Input');
+      const jInput = document.getElementById('priceJyq12Input');
+
+      const queso12 = Number(qInput?.value);
+      const jyq12 = Number(jInput?.value);
+
+      if (
+        !Number.isInteger(queso12) ||
+        queso12 < 1000 ||
+        queso12 > 500000 ||
+        !Number.isInteger(jyq12) ||
+        jyq12 < 1000 ||
+        jyq12 > 500000
+      ) {
+        setBanner(
+          dom.dashboardError,
+          'Ingresá precios enteros válidos (entre $1.000 y $500.000) para 1 docena de Queso y 1 docena de Jamón y Queso.'
+        );
+        return;
+      }
+
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Guardando…';
+      }
+      try {
+        const res = await updateAdminInventory({
+          prices: { queso12, jyq12 }
+        });
+        if (res.storeSettings) state.dashboard.storeSettings = res.storeSettings;
+        if (res.pricing) state.dashboard.pricing = res.pricing;
+        if (res.inventory) state.dashboard.inventory = res.inventory;
+        state.dashboard.meta.inventoryReady = true;
+        state.dashboard.meta.pricingReady = true;
+        renderDashboard();
+        showToast('Precios actualizados en toda la tienda');
+      } catch (err) {
+        if (err.code === 'PRICING_MIGRATION_REQUIRED' && dom.pricingMigrationNotice) {
+          dom.pricingMigrationNotice.hidden = false;
+        } else if (err.code === 'INVENTORY_MIGRATION_REQUIRED' && dom.inventoryMigrationNotice) {
+          dom.inventoryMigrationNotice.hidden = false;
+        }
+        setBanner(dom.dashboardError, err.message || 'No pudimos guardar los precios.');
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Guardar precios';
         }
       }
     }

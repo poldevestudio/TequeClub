@@ -111,16 +111,20 @@ create table if not exists public.store_settings (
   id text primary key,
   store_paused boolean not null default false,
   pause_message text not null default 'Estamos reponiendo stock y coordinando entregas. ¡Volvemos muy pronto!',
+  price_queso_12 integer not null default 11500 check (price_queso_12 >= 1000 and price_queso_12 <= 500000),
+  price_jyq_12 integer not null default 13000 check (price_jyq_12 >= 1000 and price_jyq_12 <= 500000),
   updated_at timestamptz not null default now()
 );
 
 alter table public.store_settings enable row level security;
 
-insert into public.store_settings (id, store_paused, pause_message)
+insert into public.store_settings (id, store_paused, pause_message, price_queso_12, price_jyq_12)
 values (
   'default',
   false,
-  'Estamos reponiendo stock y coordinando entregas. ¡Volvemos muy pronto!'
+  'Estamos reponiendo stock y coordinando entregas. ¡Volvemos muy pronto!',
+  11500,
+  13000
 )
 on conflict (id) do nothing;
 

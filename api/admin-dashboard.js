@@ -38,7 +38,8 @@ export default async function handler(req, res) {
       wholesaleLeads,
       inventory: invSnap.items,
       storeSettings: settingsSnap.settings,
-      inventoryReady: invSnap.ready && settingsSnap.ready
+      inventoryReady: invSnap.ready && settingsSnap.ready,
+      pricingReady: Boolean(settingsSnap.pricingReady)
     });
     return sendJson(res, 200, dashboard);
   } catch (err) {

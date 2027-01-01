@@ -9,6 +9,7 @@ import {
   SAUCE_ADDONS,
   VALID_BARRIOS,
   VALID_FORMATS,
+  computeCatalogPricing,
   getWhatsAppPhone
 } from '../lib/catalog.js';
 import { buildPublicAvailabilityFlags } from '../lib/inventory.js';
@@ -38,14 +39,18 @@ export default async function handler(req, res) {
       getInventorySnapshot(),
       getStoreSettings()
     ]);
+    const livePricing = computeCatalogPricing({
+      queso12: settingsSnap.settings.price_queso_12,
+      jyq12: settingsSnap.settings.price_jyq_12
+    });
     availability = buildPublicAvailabilityFlags(
-      RETAIL_PACKS,
-      SAUCE_ADDONS,
+      livePricing.retailPacks,
+      livePricing.sauces,
       invSnap.items,
       settingsSnap.settings
     );
   } catch (err) {
-    console.error('[catalog] Error consultando disponibilidad (fallback abierto):', err);
+    console.error('[catalog] Error consultando disponibilidad/precios (fallback por defecto):', err);
   }
 
   return sendJson(res, 200, {

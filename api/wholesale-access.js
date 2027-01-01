@@ -3,7 +3,7 @@
  * Registra los datos del comercio (wholesale_leads) y entrega token HMAC + lista mayorista (+5 docenas)
  * junto con la configuración pública de anillos de envío (envío gratis desde 10 docenas).
  */
-import { WHOLESALE_PACKS } from '../lib/catalog.js';
+import { WHOLESALE_PACKS, computeCatalogPricing } from '../lib/catalog.js';
 import { getPublicShippingConfig } from '../lib/shipping.js';
 import {
   generateLeadId,
@@ -12,7 +12,7 @@ import {
   signWholesaleToken,
   validateWholesaleLeadInput
 } from '../lib/security.js';
-import { createWholesaleLead } from '../lib/store.js';
+import { createWholesaleLead, getStoreSettings } from '../lib/store.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -67,13 +67,23 @@ export default async function handler(req, res) {
     }
 
     const wholesaleToken = signWholesaleToken(leadId);
+    let wholesalePacks = WHOLESALE_PACKS;
+    try {
+      const settingsSnap = await getStoreSettings();
+      wholesalePacks = computeCatalogPricing({
+        queso12: settingsSnap.settings.price_queso_12,
+        jyq12: settingsSnap.settings.price_jyq_12
+      }).wholesalePacks;
+    } catch {
+      // Fallback a lista base
+    }
 
     return sendJson(res, 201, {
       waitlistMode: false,
       leadId: saved.id,
       wholesaleToken,
       business: businessPayload,
-      packs: WHOLESALE_PACKS,
+      packs: wholesalePacks,
       shipping: getPublicShippingConfig()
     });
   } catch (err) {

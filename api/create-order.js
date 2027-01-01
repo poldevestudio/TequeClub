@@ -57,31 +57,37 @@ export default async function handler(req, res) {
     return sendJson(res, 400, { error: 'El cuerpo de la solicitud no es un JSON válido.' });
   }
 
-  const validation = validateAndBuildOrderDraft(body);
-  if (!validation.ok) {
-    return sendJson(res, 400, { error: validation.error });
-  }
-
-  if (
-    validation.draft.order_type === 'wholesale' &&
-    process.env.ENABLE_WHOLESALE_CHECKOUT !== 'true'
-  ) {
-    return sendJson(res, 403, {
-      error:
-        'La tienda mayorista se habilitará próximamente. Dejanos tus datos en la sección Mayorista para avisarte primero.'
-    });
-  }
-
-  const orderId = generateOrderId();
-  const statusToken = generateStatusToken();
   const baseUrl = resolveBaseUrl(req);
 
   try {
-    // Verificación autoritativa de pausa de tienda y stock en servidor (sin filtrar números)
+    // Cargamos stock y configuración viva (pausa + precios base vigentes) desde el servidor
     const [invSnap, settingsSnap] = await Promise.all([
       getInventorySnapshot(),
       getStoreSettings()
     ]);
+
+    const validation = validateAndBuildOrderDraft(body, {
+      basePrices: {
+        queso12: settingsSnap.settings.price_queso_12,
+        jyq12: settingsSnap.settings.price_jyq_12
+      }
+    });
+    if (!validation.ok) {
+      return sendJson(res, 400, { error: validation.error });
+    }
+
+    if (
+      validation.draft.order_type === 'wholesale' &&
+      process.env.ENABLE_WHOLESALE_CHECKOUT !== 'true'
+    ) {
+      return sendJson(res, 403, {
+        error:
+          'La tienda mayorista se habilitará próximamente. Dejanos tus datos en la sección Mayorista para avisarte primero.'
+      });
+    }
+
+    const orderId = generateOrderId();
+    const statusToken = generateStatusToken();
 
     const stockCheck = evaluateStockAvailability({
       items: validation.draft.items,
